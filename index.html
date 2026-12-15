@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src https://api.github.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#b2c7da">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="keyboard">
+<title>keyboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css?v=23">
+</head>
+<body>
+<div id="app">
+
+  <!-- 설치 마법사 -->
+  <section id="setup" class="page" hidden>
+    <div class="setup-inner">
+      <h1>처음 설정</h1>
+      <div class="card" id="setup-token">
+        <h2>1. GitHub 토큰</h2>
+        <p class="hint">GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens에서 이 저장소만, Contents·Actions 읽기/쓰기 권한으로 만들어 붙여 넣어요.</p>
+        <input id="setup-token-input" type="password" autocomplete="off" placeholder="github_pat_…">
+        <button class="btn primary" id="setup-token-save">확인</button>
+      </div>
+      <div class="card" id="setup-key" hidden>
+        <h2>2. 열쇠</h2>
+        <div id="setup-key-new" hidden>
+          <p class="hint">처음 쓰는 저장소예요. 대화를 잠글 열쇠를 만들어요.</p>
+          <button class="btn primary" id="setup-key-make">새 열쇠 만들기</button>
+          <button class="btn" id="setup-key-have">이미 만든 열쇠가 있어요</button>
+          <div id="setup-key-show" hidden>
+            <div class="keybox" id="setup-key-text"></div>
+            <button class="btn" id="setup-key-copy">복사</button>
+            <p class="hint strong">이 열쇠를 저장소 Settings → Secrets and variables → Actions → New repository secret에 이름 <b>VAULT_KEY</b>로 넣고, 메모장에도 따로 보관하세요. 잃어버리면 대화를 못 열어요.</p>
+            <label class="check"><input type="checkbox" id="setup-key-ok"> Secret에 넣고 따로 보관했어요</label>
+            <button class="btn primary" id="setup-key-done" disabled>다음</button>
+          </div>
+        </div>
+        <div id="setup-key-paste" hidden>
+          <p class="hint">이미 쓰고 있는 저장소예요. 처음에 만든 열쇠를 붙여 넣어요.</p>
+          <input id="setup-key-input" type="password" autocomplete="off" placeholder="열쇠 붙여넣기">
+          <button class="btn primary" id="setup-key-check">확인</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 채팅 -->
+  <section id="chat" class="page" hidden>
+    <header class="chat-head">
+      <button type="button" class="glass back" id="btn-back" aria-label="뒤로"><span class="chev">‹</span><span class="badge" id="unread" hidden></span></button>
+      <button type="button" class="who" id="btn-profile" aria-label="프로필">
+        <div class="avatar" id="head-avatar"></div>
+        <div class="name" id="head-name"></div>
+      </button>
+      <div class="head-btns">
+        <button class="icon-btn" id="btn-search" aria-label="검색">검색</button>
+        <button class="icon-btn heart" id="btn-favs" aria-label="하트 모아 보기">♡</button>
+        <button class="icon-btn" id="btn-reload" aria-label="새로 고침">↻</button>
+      </div>
+    </header>
+    <div class="msgs" id="msgs"></div>
+    <form class="composer" id="composer">
+      <button type="button" class="plus" id="btn-photo" aria-label="사진"><span class="plus-ic"></span></button>
+      <input type="file" id="photo-input" accept="image/*" hidden>
+      <div class="inwrap">
+        <textarea id="input" rows="1" placeholder="메시지 입력"></textarea>
+        <button type="submit" class="send" id="btn-send" aria-label="전송"><span class="arrow-ic"></span></button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 편지 -->
+  <section id="letters" class="page" hidden>
+    <header class="plain-head"><h1>편지</h1></header>
+    <div class="scroll" id="letters-scroll">
+      <button class="btn primary wide" id="btn-letter-today">오늘 편지 받기</button>
+      <div id="letter-writing" class="writing" hidden>편지 쓰는 중… (1~2분)</div>
+      <div id="letter-list"></div>
+    </div>
+  </section>
+
+  <!-- 편지 열기 -->
+  <section id="letter-view" class="page" hidden>
+    <header class="plain-head back">
+      <button class="icon-btn" id="letter-back">‹ 편지</button>
+      <h1 id="letter-date"></h1>
+    </header>
+    <div class="scroll paper-bg" id="letter-scroll">
+      <article class="paper" id="letter-body"></article>
+      <div class="thread" id="letter-thread"></div>
+      <div id="letter-wait" class="writing" hidden>답글 쓰는 중…</div>
+      <form class="reply-form" id="reply-form">
+        <textarea id="reply-input" rows="2" placeholder="답장 쓰기"></textarea>
+        <button type="submit" class="btn primary">보내기</button>
+      </form>
+      <p class="hint center" id="reply-limit" hidden>이 편지에는 답글을 더 받을 수 없어요.</p>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="settings" class="page" hidden>
+    <header class="plain-head"><h1>설정</h1></header>
+    <div class="scroll" id="settings-scroll"></div>
+    <div class="savebar" id="savebar" hidden>
+      <button class="btn" id="btn-revert">되돌리기</button>
+      <button class="btn primary" id="btn-save">저장</button>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="chat" class="on">채팅</button>
+    <button data-tab="letters">편지</button>
+    <button data-tab="settings">설정</button>
+  </nav>
+
+  <!-- 덮개 화면들 -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button class="icon-btn" id="sheet-close">닫기</button>
+    </div>
+    <input id="sheet-search" type="search" placeholder="찾을 글자" hidden>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+
+  <div class="profile" id="profile" hidden>
+    <div class="pf-top">
+      <button type="button" class="glass round" id="pf-back" aria-label="닫기"><span class="chev">‹</span></button>
+      <button type="button" class="glass pill" id="pf-edit">편집</button>
+    </div>
+    <div class="pf-scroll" id="pf-scroll">
+      <div class="pf-head">
+        <div class="avatar pf-avatar" data-avatar></div>
+        <h2 id="pf-name"></h2>
+        <div class="pf-sub" id="pf-sub"></div>
+      </div>
+      <div class="pf-actions">
+        <button type="button" data-pf="call"><span class="ic"><i class="mi mi-phone"></i></span>전화</button>
+        <button type="button" data-pf="search"><span class="ic"><i class="mi mi-search"></i></span>검색</button>
+        <button type="button" data-pf="favs"><span class="ic"><i class="mi mi-heart"></i></span>하트</button>
+        <button type="button" data-pf="reload"><span class="ic"><i class="mi mi-refresh"></i></span>새로 고침</button>
+      </div>
+      <div class="pf-tabs" id="pf-tabs">
+        <button type="button" data-t="info" class="on">정보</button>
+        <button type="button" data-t="photos">사진</button>
+        <button type="button" data-t="favs">하트</button>
+      </div>
+      <div id="pf-body"></div>
+    </div>
+  </div>
+
+  <div class="call" id="call" hidden>
+    <div class="call-bg" id="call-bg"></div>
+    <div class="call-top">
+      <div class="avatar call-av" data-avatar></div>
+      <div class="call-who">
+        <div class="call-time" id="call-time"></div>
+        <div class="call-name" id="call-name"></div>
+      </div>
+    </div>
+    <div class="call-grid">
+      <button type="button" data-c="audio"><span class="cb"><i class="mi mi-speaker"></i></span>오디오</button>
+      <button type="button" data-c="video"><span class="cb"><i class="mi mi-video"></i></span>FaceTime</button>
+      <button type="button" data-c="mute"><span class="cb"><i class="mi mi-mute"></i></span>소리 끔</button>
+      <button type="button" data-c="more"><span class="cb"><span class="dots3"><i></i><i></i><i></i></span></span>더 보기</button>
+      <button type="button" class="end" id="call-end"><span class="cb"><i class="mi mi-end"></i></span>종료</button>
+      <button type="button" data-c="keypad"><span class="cb"><span class="pad9"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>키패드</button>
+    </div>
+  </div>
+
+  <div class="menu-back" id="menu" hidden><div class="menu" id="menu-box"></div></div>
+  <div class="modal-back" id="modal" hidden><div class="modal" id="modal-box"></div></div>
+  <div class="viewer" id="viewer" hidden><img id="viewer-img" alt=""></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="core.js?v=23"></script>
+<script src="theme.js?v=23"></script>
+<script src="app.js?v=23"></script>
+</body>
+</html>
