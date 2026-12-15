@@ -743,8 +743,16 @@
         var lt = store.letters[day]; if (!lt) return;
         openDay = day;
         showPage('letter-view'); $('tabs').hidden = false;
-        $('letter-date').textContent = dayLabel(day);
-        $('letter-body').textContent = lt.body || '';
+        $('letter-date').textContent = '';
+        var dp = day.split('-'), an = name('ai');
+        var lines = String(lt.body || '').replace(/\r/g, '').trim().split('\n');
+        var to = esc(name('me')) + '에게', from = esc(an) + ((an.slice(-1).charCodeAt(0) - 0xAC00) % 28 > 0 ? '이가' : '가');
+        if (lines.length > 1 && lines[0].trim().length <= 20 && /(에게|께|에게로|아|야)[\s,.!~♡♥]*$/.test(lines[0].trim())) to = esc(lines.shift().trim());
+        if (lines.length > 1 && lines[lines.length - 1].trim().length <= 16 && /^[—\-–~]|(가|이가|로부터|씀|보냄)[\s.!~♡♥]*$/.test(lines[lines.length - 1].trim())) from = esc(lines.pop().trim().replace(/^[—\-–~]\s*/, ''));
+        $('letter-body').innerHTML = '<div class="lt-date">' + dp[0] + '. ' + Number(dp[1]) + '. ' + Number(dp[2]) + '.</div>'
+            + '<div class="lt-to">' + to + '</div>'
+            + '<div class="lt-text">' + esc(lines.join('\n').trim()) + '</div>'
+            + '<div class="lt-from">' + from + '</div>';
         renderThread();
         $('letter-scroll').scrollTop = 0;
     }
@@ -752,7 +760,7 @@
         var lt = store.letters[openDay]; if (!lt) return;
         var reps = lt.replies || [];
         $('letter-thread').innerHTML = reps.map(function (r) {
-            return '<div class="reply ' + (r.from === 'me' ? 'me' : 'ai') + '"><div class="who-s">' + esc(name(r.from)) + '</div>' + linkify(r.text) + '</div>';
+            return '<div class="reply ' + (r.from === 'me' ? 'me' : 'ai') + '"><div class="who-s">' + esc(name(r.from)) + '</div><div class="rt">' + linkify(r.text) + '</div></div>';
         }).join('');
         var aiN = reps.filter(function (r) { return r.from === 'ai'; }).length;
         var limit = num(cfg.max_letter_replies, 5);

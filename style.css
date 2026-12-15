@@ -635,3 +635,29 @@ textarea { line-height: 1.5; }
 #letter-view .plain-head h1 { font-size: calc(var(--fs, 11px) + 3px); }
 #letters .plain-head h1 { font-size: calc(var(--fs, 11px) + 8px); }
 #btn-letter-today { height: calc(var(--fs, 11px) * 3.4); font-size: calc(var(--fs, 11px) + 2px); }
+
+/* ---------- 편지 (여백 시안) — 크기는 말풍선 글자 크기, 굵기는 굵기 설정을 따라감 */
+#letter-view, #letter-view .paper-bg { background: #fff; }
+#letter-view .plain-head { background: rgba(255,255,255,.75); }
+#letter-view .scroll { padding-left: 0; padding-right: 0; }
+#app #letter-view .paper {
+    background: none; border-radius: 0; margin: 0; white-space: normal;
+    padding: calc(var(--fs, 11px) * 3) calc(var(--fs, 11px) * 2.6) 0;
+    font-size: var(--fs, 11px); line-height: 1.5; color: #1c1c1e;
+}
+#app #letter-view .lt-date { font-size: calc(var(--fs, 11px) - 2px); color: #a1a1a6; letter-spacing: 0; }
+#app #letter-view .lt-to { font-size: calc(var(--fs, 11px) + 4px); margin: .7em 0 1.4em; letter-spacing: -0.02em; font-weight: min(900, calc(var(--fw, 400) + 100)); }
+#app #letter-view .lt-text { font-size: var(--fs, 11px); line-height: 2.05; color: #3a3a3c; white-space: pre-wrap; word-break: break-word; }
+#app #letter-view .lt-from { margin-top: 2.4em; font-size: calc(var(--fs, 11px) + 1px); text-align: right; font-weight: min(900, calc(var(--fw, 400) + 100)); }
+#app #letter-view .thread { margin: 0; padding: calc(var(--fs, 11px) * 3.2) calc(var(--fs, 11px) * 2.6) 0; gap: calc(var(--fs, 11px) * 1.8); }
+#app #letter-view .reply { background: none; padding: 0; margin: 0; border-radius: 0; font-size: var(--fs, 11px); line-height: 1.85; color: #3a3a3c; }
+#app #letter-view .reply .who-s { font-size: calc(var(--fs, 11px) - 2px); color: #8e8e93; margin-bottom: .35em; }
+#app #letter-view .reply.me .who-s { color: var(--me-bg, #0b84fe); }
+#app #letter-view .reply .rt { white-space: pre-wrap; word-break: break-word; }
+#letter-view #letter-wait { padding: 1.5em calc(var(--fs, 11px) * 2.6) 0; }
+#app #letter-view .reply-form { margin: 0; padding: calc(var(--fs, 11px) * 3) calc(var(--fs, 11px) * 1.6) 24px; }
+#app #letter-view .reply-form textarea { background: #f2f2f6; border: 0; border-radius: 16px; font-size: var(--fs, 11px); }
+#app #letter-view .reply-form .btn { font-size: var(--fs, 11px); }
+#letter-view #reply-limit { padding: 2em 2em 24px; font-size: calc(var(--fs, 11px) - 1px); }
+#app #letter-view .reply-form { align-items: center; }
+#app #letter-view .reply-form .btn { background: var(--me-bg, #0b84fe); color: var(--me-fg, #fff); border-radius: 999px; height: auto; padding: .7em 1.2em; box-shadow: none; }
