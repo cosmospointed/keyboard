@@ -186,7 +186,7 @@
     // 사파리 시계 줄·주소창 뒤에 비치는 바깥 바탕색을 지금 화면에 맞추기
     function paintOuter() {
         var im = viewPrefs().style === 'imessage', onChat = !$('chat').hidden;
-        var top = onChat ? (im ? '#f2f2f6' : '#b2c7da') : '#f4f5f7';
+        var top = onChat ? (im ? '#f2f2f2' : '#b2c7da') : '#f4f5f7';
         var bottom = '#ffffff';
         document.documentElement.style.setProperty('--outer', onChat && !im ? top : bottom);
         document.documentElement.style.background = onChat && !im ? top : bottom;

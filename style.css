@@ -619,3 +619,7 @@ textarea { line-height: 1.5; }
     background: rgba(255,255,255,.85); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
     box-shadow: 0 1px 6px rgba(0,0,0,.1), inset 0 0 0 .5px rgba(0,0,0,.08); color: #1c1c1e; }
 #app.imsg .askbar button { color: var(--me-bg, #0b84fe); }
+
+/* 재현 앱: 윗부분 완전 무채색 (색조·채도 올림 없음) */
+#app.imsg .chat-head { background: rgba(242,242,242,.62) !important; -webkit-backdrop-filter: blur(24px) !important; backdrop-filter: blur(24px) !important; }
+#app.imsg .who .name { background: rgba(255,255,255,.7); }
