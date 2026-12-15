@@ -156,7 +156,7 @@
         batang: { label: '고운바탕', family: "'Gowun Batang'", css: 'https://cdn.jsdelivr.net/npm/@fontsource/gowun-batang@5/index.css', fixed: true }
     };
     var WEIGHTS = [[300, '얇게'], [400, '보통'], [500, '중간'], [600, '굵게']];
-    var VIEW_DEF = { fs: 11, fw: 400, font: 'pretendard', style: 'kakao', meBg: '#0b84fe', meFg: '#ffffff', pfz: 85, receipts: true, stamps: true };
+    var VIEW_DEF = { fs: 11, fw: 400, font: 'pretendard', style: 'kakao', meBg: '#0b84fe', meFg: '#ffffff', pfz: 85, receipts: true, stamps: true, wait: 10 };
     var NSK = String(Core.repo().split('/')[1] || '').toLowerCase();   // 앱마다 따로 저장
     function viewPrefs() {
         try {
@@ -348,6 +348,7 @@
         }
         msgs.innerHTML = out.join('');
         $('head-avatar').setAttribute('data-avatar', '');
+        try { updateAsk(); } catch (e) {}
         updateUnread();
         paintAvatars();
         msgs.querySelectorAll('img[data-src]').forEach(function (img) {
@@ -465,7 +466,7 @@
     // ---------------------------------------------------------------- 보내기
     var input = $('input');
     function syncComposer() { $('composer').classList.toggle('has-text', !!input.value.trim()); }
-    input.addEventListener('input', function () { autoGrow(input, 130); syncComposer(); });
+    input.addEventListener('input', function () { autoGrow(input, 130); syncComposer(); if (timer) schedule(); });   // 쓰는 중이면 조금 더 기다림
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && isPC()) { e.preventDefault(); send(); }
     });
@@ -510,7 +511,20 @@
         if (!stripOOC(text) && hasOOC(text)) { toast('다음 답부터 반영돼요'); return; }
         schedule();
     }
-    function schedule() { clearTimeout(timer); timer = setTimeout(trigger, 4000); }
+    // 답장 부르기: 마지막 메시지 뒤 N초 기다림 (0이면 '답장 받기'를 눌렀을 때만)
+    function waitSec() { var w = viewPrefs().wait; return w === undefined ? 10 : Number(w); }
+    function schedule() {
+        clearTimeout(timer); timer = null;
+        var w = waitSec();
+        if (w > 0) timer = setTimeout(trigger, w * 1000);
+        updateAsk();
+    }
+    function updateAsk() {
+        var lastAI = '', lastMe = '';
+        store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > lastAI) lastAI = m.at; if (m.from === 'me' && m.at > lastMe) lastMe = m.at; });
+        $('askbar').hidden = !(waitSec() === 0 && lastMe > lastAI && !running);
+    }
+    $('btn-ask').addEventListener('click', function () { $('askbar').hidden = true; trigger(); });
     function trigger() {
         clearTimeout(timer);
         if (saving > 0) { timer = setTimeout(trigger, 800); return; }
@@ -871,6 +885,8 @@
                 + '<div class="field"><div class="lab">내 글자 색</div><div class="inline"><div class="swatch" style="background:' + esc(vw.meFg) + '"></div><input type="text" data-vc="meFg" value="' + esc(vw.meFg) + '" placeholder="#ffffff" autocapitalize="off"></div></div>' : '')
             + (vw.style === 'imessage' ? '<div class="field"><div class="lab">가운데 시간 표시</div><div class="desc">날짜가 바뀌거나 1시간 넘게 쉬면 가운데 뜨는 시간</div><div class="seg" data-view="stamps">'
                 + [['1', '켜기'], ['0', '끄기']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + ((vw.stamps !== false) === (x[0] === '1') ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' : '')
+            + '<div class="field"><div class="lab">답장 부르기</div><div class="desc">마지막 메시지를 보내고 이만큼 기다린 뒤 답장해요. 그사이 글을 쓰고 있으면 더 기다려요. "직접"은 답장 받기 버튼을 눌렀을 때만</div><div class="seg" data-view="wait">'
+            + [[4, '4초'], [10, '10초'], [20, '20초'], [0, '직접']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + (Number(vw.wait === undefined ? 10 : vw.wait) === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
             + '<div class="field"><div class="lab">읽음 표시</div><div class="desc">아이메시지는 "읽음·전달됨", 카톡은 노란 1</div><div class="seg" data-view="receipts">'
             + [['1', '켜기'], ['0', '끄기']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + ((vw.receipts !== false) === (x[0] === '1') ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
             + '<div class="field"><div class="lab">말풍선 글자 크기</div><div class="stepper"><button type="button" id="fs-down">−</button><span>' + vw.fs + 'px</span><button type="button" id="fs-up">+</button></div></div>'
@@ -940,6 +956,7 @@
             else if (vseg.getAttribute('data-view') === 'style') v.style = b.getAttribute('data-v');
             else if (vseg.getAttribute('data-view') === 'receipts') v.receipts = b.getAttribute('data-v') === '1';
             else if (vseg.getAttribute('data-view') === 'stamps') v.stamps = b.getAttribute('data-v') === '1';
+            else if (vseg.getAttribute('data-view') === 'wait') v.wait = Number(b.getAttribute('data-v'));
             else v.font = b.getAttribute('data-v');
             saveView(v);
             var y = ss.scrollTop; renderSettings(); ss.scrollTop = y;
