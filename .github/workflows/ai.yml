@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리'
+        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리 · nudge = 선톡 · test = 알림 시험'
         required: true
         default: chat
         type: choice
-        options: [chat, letter, reply, memory]
+        options: [chat, letter, reply, memory, nudge, test]
       date:
         description: '편지 날짜 YYYY-MM-DD (비우면 오늘)'
         required: false
@@ -24,13 +24,16 @@ on:
         required: false
         default: false
         type: boolean
+  # 선톡: 매시간 깨어나서 보낼지 말지 정함 (시간은 GitHub 사정에 따라 조금씩 밀릴 수 있음)
+  schedule:
+    - cron: '23 * * * *'
 
 permissions:
   contents: write
 
 # 한 번에 하나씩 (메시지 여러 번 보내도 차례로)
 concurrency:
-  group: ai
+  group: ai-${{ github.event_name == 'schedule' && 'nudge' || 'run' }}
   cancel-in-progress: false
 
 jobs:
@@ -43,7 +46,7 @@ jobs:
       GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
       GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
       VAULT_KEY: ${{ secrets.VAULT_KEY }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ inputs.mode || 'nudge' }}
       DAY: ${{ inputs.date }}
       FORCE: ${{ inputs.force }}
     steps:
@@ -51,7 +54,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -q cryptography
+      - run: pip install -q cryptography pywebpush
 
       - name: 만들기
         run: |
@@ -77,3 +80,8 @@ jobs:
             sleep $((i * 3))
           done
           exit 1
+
+      - name: 알림
+        run: |
+          [ -f "$RUNNER_TEMP/patch.json" ] || exit 0
+          python .github/scripts/ai.py push "$RUNNER_TEMP/patch.json" || true

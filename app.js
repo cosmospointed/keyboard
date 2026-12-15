@@ -871,6 +871,8 @@
             + numHTML('max_bubbles', '말풍선 최대 개수 (1~8)', f.max_bubbles, '4')
             + '<div class="field"><div class="lab">말풍선 하나에 한 문장씩</div><div class="seg" data-bool="one_sentence"><button type="button" data-v="0" class="' + (f.one_sentence ? '' : 'on') + '">끄기</button><button type="button" data-v="1" class="' + (f.one_sentence ? 'on' : '') + '">켜기</button></div></div>'
             + numHTML('max_chat_replies_per_day', '하루 답장 한도', f.max_chat_replies_per_day, '60')
+            + numHTML('nudge_per_day', '선톡 하루 최대 (0이면 끔)', f.nudge_per_day, '4')
+            + numHTML('nudge_gap_min', '선톡 최소 간격 (마지막 대화 뒤 N분)', f.nudge_gap_min, '90')
             + numHTML('max_letter_replies', '편지 답글 한도', f.max_letter_replies, '5')
             + numHTML('memory_every', '기억 정리 주기 (메시지 N개마다)', f.memory_every, '40')
             + numHTML('memory_chars', '기억 길이 (자)', f.memory_chars, '600')
@@ -910,6 +912,9 @@
             + '<div class="mem-log">' + (store.memory_log || []).slice().reverse().map(function (x) {
                 return '<details><summary>' + esc(String(x.at || '').slice(0, 16).replace('T', ' ')) + '</summary><pre>' + esc(x.summary || '') + '</pre></details>';
             }).join('') + '</div></div>');
+        h.push('<div class="set-title">알림 (이 기기)</div><div class="card"><div class="kv"><span>지금 상태</span><span id="push-state">확인 중…</span></div>'
+            + '<p class="hint">홈 화면에 추가한 앱에서만 켤 수 있어요 (사파리 공유 → 홈 화면에 추가). 답장과 선톡이 오면 말풍선 내용이 알림으로 와요.</p>'
+            + '<div class="row-btns"><button class="btn small primary" id="push-on">알림 켜기</button><button class="btn small" id="push-test">시험 알림</button><button class="btn small" id="push-off">알림 끄기</button></div></div>');
         h.push('<div class="set-title">보관함</div><div class="card"><p class="hint" style="margin-top:0">지난달까지의 대화는 달마다 따로 보관돼요.</p><button class="btn small" id="arch-open">보관함 열기</button></div>');
         h.push('<div class="set-title">이 기기</div><div class="card">'
             + '<div class="kv"><span>저장소</span><span>' + esc(Core.repo()) + '</span></div>'
@@ -922,6 +927,7 @@
         $('settings-scroll').innerHTML = h.join('');
         paintAvatars();
         $('settings-scroll').querySelectorAll('textarea').forEach(function (t) { autoGrow(t, 600); });
+        pushState();
         updateSavebar();
     }
 
@@ -982,6 +988,9 @@
             case 'key-show': $('key-view').textContent = $('key-view').textContent.indexOf('•') === 0 ? Core.keyText() : '••••••••'; break;
             case 'key-copy': copy(Core.keyText()); break;
             case 'key-change': changeKey(); break;
+            case 'push-on': pushOn(b); break;
+            case 'push-off': pushOff(); break;
+            case 'push-test': pushTest(b); break;
         }
     });
     ss.addEventListener('change', async function (e) {
@@ -1150,6 +1159,72 @@
         go(first || (cfgExists ? 'chat' : 'settings'));
         store.chat.forEach(function (m) { known[m.id] = 1; }); primed = true;
     }
+    // ---------------------------------------------------------------- 알림 (웹 푸시)
+    var PUSH = 'data/push.json';
+    function standalone() { return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; }
+    function pushOK() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'push') reload(true); });
+    }
+    async function pushState() {
+        var el = $('push-state'); if (!el) return;
+        if (!pushOK()) { el.textContent = standalone() ? '이 기기는 알림을 못 써요' : '홈 화면 앱에서 켤 수 있어요'; return; }
+        try {
+            var reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+            el.textContent = sub && Notification.permission === 'granted' ? '켜짐' : Notification.permission === 'denied' ? '막힘 (아이폰 설정에서 허용)' : '꺼짐';
+        } catch (e) { el.textContent = '꺼짐'; }
+    }
+    async function newVapid() {
+        var kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        var pk = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey));
+        var pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+        return {
+            private_pem: '-----BEGIN PRIVATE KEY-----\n' + Core.b64(pk).match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----\n',
+            public: Core.b64(pub).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+        };
+    }
+    async function pushOn(btn) {
+        if (!pushOK()) { toast(standalone() ? '이 기기에서는 알림을 못 써요' : '사파리 공유 → 홈 화면에 추가한 앱에서 켜 주세요', 3500); return; }
+        var perm = await Notification.requestPermission();     // 버튼 누른 바로 그때 물어야 함
+        if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); pushState(); return; }
+        btn.disabled = true;
+        try {
+            var fresh = await newVapid();
+            var pd = await Core.modifyJSON(PUSH, {}, function (d) { if (!d.vapid) d.vapid = fresh; d.subs = d.subs || []; return d; }, '알림 열쇠');
+            var reg = await navigator.serviceWorker.ready;
+            var old = await reg.pushManager.getSubscription();
+            if (old) await old.unsubscribe();
+            var sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Core.unb64(pd.vapid.public) });
+            var sj = sub.toJSON();
+            await Core.modifyJSON(PUSH, {}, function (d) {
+                d.subs = (d.subs || []).filter(function (x) { return x.endpoint !== sj.endpoint && (!old || x.endpoint !== old.endpoint); });
+                d.subs.push({ endpoint: sj.endpoint, keys: sj.keys, at: stamp() });
+                return d;
+            }, '알림 켜기');
+            toast('알림을 켰어요');
+        } catch (e) { toast(errMsg(e), 3500); }
+        btn.disabled = false; pushState();
+    }
+    async function pushOff() {
+        try {
+            var reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+            if (sub) {
+                var ep = sub.endpoint; await sub.unsubscribe();
+                await Core.modifyJSON(PUSH, {}, function (d) { d.subs = (d.subs || []).filter(function (x) { return x.endpoint !== ep; }); return d; }, '알림 끄기');
+            }
+            toast('알림을 껐어요');
+        } catch (e) { toast(errMsg(e)); }
+        pushState();
+    }
+    async function pushTest(btn) {
+        btn.disabled = true; toast('시험 알림 보내는 중… (30초쯤)', 4000);
+        var r = 'failure';
+        try { r = await Core.runAI('test'); } catch (e) { toast(errMsg(e)); }
+        if (r !== 'success') toast('시험 알림을 못 보냈어요. Actions 기록을 확인해 주세요', 3500);
+        btn.disabled = false;
+    }
+
     if (window.Theme) Theme.load();
     if (!Core.token() || !Core.keyText()) startSetup();
     else start();

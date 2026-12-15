@@ -13,6 +13,7 @@ import argparse
 import base64
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -26,6 +27,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 STORE = 'data/chat.json'
 CONFIG = 'data/config.json'
+PUSH = 'data/push.json'          # 알림 받을 기기 목록 + 알림 서명 열쇠 (잠겨 있음)
 ARCHIVE = 'data/archive/'
 KEEP_DAYS = 90
 TXT = 'ENC1.'
@@ -127,6 +129,8 @@ DEFAULTS = {
     'memory_chars': 600,
     'history': 30,
     'history_days': 3,
+    'nudge_per_day': 4,             # 선톡 하루 최대 (0이면 끔)
+    'nudge_gap_min': 90,            # 마지막 대화 뒤 최소 이만큼 지나야 선톡
 }
 
 
@@ -414,6 +418,85 @@ def make_chat(store, cfg):
     return patch
 
 
+# ---------------------------------------------------------------- 선톡 (매시간 깨어나서 보낼지 말지 주사위)
+def make_nudge(store, cfg, force=False):
+    limit = int(C(cfg, 'nudge_per_day'))
+    if limit <= 0:
+        print('선톡이 꺼져 있어요.')
+        return None
+    t = now()
+    day = t.strftime('%Y-%m-%d')
+    sent = len({r['at'] for r in store['chat'] if r.get('nudge') and r['at'][:10] == day})
+    if sent >= limit and not force:
+        print('오늘 선톡은 다 보냈어요.')
+        return None
+    upto = store.get('answered_upto') or ''
+    if any(r['from'] == 'me' and r['at'] > upto for r in store['view']):
+        print('답장 기다리는 메시지가 있어서 건너뛰어요.')
+        return None
+    last = max([r['at'] for r in store['chat']] or [''])
+    gap = (t - datetime.fromisoformat(last)).total_seconds() / 60 if last else 10 ** 6
+    if gap < int(C(cfg, 'nudge_gap_min')) and not force:
+        print(f'마지막 대화가 {int(gap)}분 전이라 건너뛰어요.')
+        return None
+    hours_left = max(1, 24 - t.hour)
+    p = min(0.9, (limit - sent) / hours_left * (1.6 if gap > 360 else 1.0))
+    if not force and random.random() > p:
+        print(f'이번엔 안 보내요 (확률 {p:.2f}).')
+        return None
+    u = C(cfg, 'user_name')
+    gl = f'{int(gap // 1440)}일' if gap >= 1440 else f'{int(gap // 60)}시간' if gap >= 60 else f'{int(gap)}분'
+    prompt = (fix_josa(f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 마지막 대화 뒤로 {gl}쯤 지났어. "
+                       f"{u}이(가) 보낸 메시지는 없지만, 이번엔 네가 먼저 {u}에게 연락해.\n\n") +
+              f"# 기억 (지금까지 알게 된 것)\n{memory(store)}\n\n"
+              f"# 최근 편지\n{clip((store['letters'].get(max(store['letters'] or [''])) or {}).get('body'), 400) or '(없음)'}\n\n"
+              f"# 대화 (마지막 대화가 끝난 뒤 시간이 지났음)\n{history(store, cfg)}\n\n"
+              f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
+              "- 먼저 연락하는 첫마디야. 지금 시각과 하루 흐름, 최근 대화를 자연스럽게 고려해. "
+              "끝난 대화를 억지로 이어 가지 말고, 안부·생각나서·지금 하는 일·약속 같은 계기로.\n"
+              f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.")
+    text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
+                         think_level=think(cfg, 'chat'))
+    at = stamp()
+    return {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model, 'nudge': True}
+                     for b in bubbles(cfg, text)]}
+
+
+# ---------------------------------------------------------------- 알림 보내기 (웹 푸시)
+def send_push(cfg, rows=None, test=False):
+    data = load(PUSH, None) or {}
+    subs = data.get('subs') or []
+    if not subs or not (data.get('vapid') or {}).get('private_pem'):
+        print('알림 받을 기기가 없어요.')
+        return
+    if not rows and not test:
+        return
+    try:
+        from pywebpush import webpush, WebPushException
+        from py_vapid import Vapid
+    except ImportError:
+        print('[알림] pywebpush 가 없어요.')
+        return
+    v = Vapid.from_pem(data['vapid']['private_pem'].encode())
+    if test:
+        body = '알림이 잘 와요.'
+    else:
+        body = '\n'.join('사진' if PHOTO.fullmatch(r.get('text') or '') else (r.get('text') or '') for r in rows[:4])
+    payload = json.dumps({'title': C(cfg, 'ai_name'), 'body': clip(body, 300), 'tag': 'chat'}, ensure_ascii=False)
+    ok = 0
+    for s in subs:
+        try:
+            webpush(subscription_info={'endpoint': s['endpoint'], 'keys': s['keys']}, data=payload,
+                    vapid_private_key=v, vapid_claims={'sub': 'mailto:noreply@users.noreply.github.com'},
+                    ttl=86400, headers={'Urgency': 'high'})
+            ok += 1
+        except WebPushException as e:
+            print('[알림 실패]', getattr(getattr(e, 'response', None), 'status_code', '?'))
+        except Exception as e:
+            print('[알림 실패]', type(e).__name__)
+    print(f'알림 {ok}/{len(subs)}개 보냄')
+
+
 # ---------------------------------------------------------------- 편지 · 답글
 def make_letter(store, cfg, day, force):
     if day in store['letters'] and not force:
@@ -538,7 +621,7 @@ def apply(store, patch):
 def main():
     global TZ
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply'])
+    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'nudge', 'test', 'push'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date', default='')
     ap.add_argument('--force', action='store_true')
@@ -549,6 +632,17 @@ def main():
         TZ = ZoneInfo(C(cfg, 'timezone'))
     except Exception:
         pass
+    if a.mode == 'push':           # 저장한 뒤 새로 온 말풍선을 알림으로
+        try:
+            with open(a.patch, encoding='utf-8') as f:
+                patch = json.load(f)
+        except (OSError, TypeError):
+            return
+        send_push(cfg, rows=[r for r in (patch.get('chat') or []) if r.get('from') == 'ai'])
+        return
+    if a.mode == 'test':
+        send_push(cfg, test=True)
+        return
     if a.mode == 'apply':
         try:
             with open(a.patch, encoding='utf-8') as f:
@@ -568,6 +662,8 @@ def main():
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'reply':
         patch = make_reply(store, cfg, a.date or letter_day())
+    elif a.mode == 'nudge':
+        patch = make_nudge(store, cfg, force=a.force)
     else:
         mem = make_memory(store, cfg, force=True)
         patch = {'memory': mem} if mem else None
