@@ -871,7 +871,7 @@
             + '<div class="field"><div class="lab">글자 굵기</div><div class="seg" data-view="fw">' + WEIGHTS.map(function (w) { return '<button type="button" data-v="' + w[0] + '" class="' + (vw.fw === w[0] ? 'on' : '') + '">' + w[1] + '</button>'; }).join('') + '</div>'
             + ((FONTS[vw.font] || {}).fixed ? '<div class="desc" style="margin-top:6px">이 글꼴은 굵기가 정해져 있어서 잘 안 바뀔 수 있어요</div>' : '') + '</div>'
             + '<div class="field"><div class="lab">글꼴</div><div class="seg wrap" data-view="font">' + Object.keys(FONTS).map(function (k) { return '<button type="button" data-v="' + k + '" class="' + (vw.font === k ? 'on' : '') + '">' + FONTS[k].label + '</button>'; }).join('') + '</div>'
-            + '<div class="preview-bubble"' + (vw.style === 'imessage' ? ' style="background:' + esc(vw.meBg) + ';color:' + esc(vw.meFg) + ';border-radius:17px"' : '') + '>이리와요. 안아줄게요.</div></div>'
+            + '<div class="preview-bubble"' + (vw.style === 'imessage' ? ' style="background:' + esc(vw.meBg) + ';color:' + esc(vw.meFg) + ';border-radius:17px"' : '') + '>가나다라마바사</div></div>'
             + '</div>');
         var th = window.Theme && Theme.current();
         h.push('<div class="set-title">테마</div><div class="card">'
