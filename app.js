@@ -267,6 +267,86 @@
     }
 
     // 이모지를 그림으로 그려서 동그라미 정가운데에 (기기마다 이모지 글꼴 위치가 달라 글자로는 위아래가 어긋남)
+    // ---------------------------------------------------------------- 효과 (아이메시지처럼 — 말풍선 효과 + 화면 효과)
+    var SCREEN_FX = [['balloon', '풍선'], ['confetti', '색종이'], ['love', '하트'], ['fireworks', '불꽃놀이'], ['celebration', '축하'], ['lasers', '레이저'], ['echo', '에코'], ['spotlight', '스포트라이트']];
+    var BUBBLE_FX = [['slam', '쾅'], ['loud', '크게'], ['gentle', '살짝'], ['ink', '투명 잉크']];
+    var FX_WORDS = [
+        ['balloon', /생일\s*축하|생축|happy\s*birth\s*day/i],
+        ['fireworks', /새해\s*복|해피\s*뉴\s*이어|happy\s*new\s*year/i],
+        ['celebration', /메리\s*크리스마스|merry\s*christmas/i],
+        ['confetti', /축하|합격|congrat/i],
+        ['love', /사랑해|사랑한다|사랑합니다|러브\s*유|love\s*you/i],
+        ['lasers', /pew\s*pew|퓨\s*퓨/i]
+    ];
+    function fxOf(m) {
+        if (m.fx) return m.fx;
+        var t = stripOOC(String(m.text || ''));
+        for (var i = 0; i < FX_WORDS.length; i++) if (FX_WORDS[i][1].test(t)) return FX_WORDS[i][0];
+        return '';
+    }
+    var fxTimer = null;
+    function playFx(kind, m) {
+        var old = $('fx'); if (old) old.remove();
+        var box = document.createElement('div'); box.id = 'fx'; box.className = 'fx fx-' + kind;
+        var W = window.innerWidth, H = window.innerHeight, html = [], dur = 5200;
+        var COL = ['#ff6b81', '#ffd43b', '#4dabf7', '#69db7c', '#b197fc', '#ff922b'];
+        function rnd(a, b) { return a + Math.random() * (b - a); }
+        var i;
+        if (kind === 'balloon') {
+            for (i = 0; i < 12; i++) { var bw = rnd(46, 66);
+                html.push('<i style="left:' + rnd(-20, W - 30) + 'px;width:' + bw + 'px;height:' + (bw * 1.18) + 'px;--c:' + COL[i % 6] + ';animation-delay:' + rnd(0, 1.1) + 's;animation-duration:' + rnd(3.4, 4.6) + 's;--sway:' + rnd(-40, 40) + 'px"></i>'); }
+        } else if (kind === 'confetti') {
+            for (i = 0; i < 110; i++) html.push('<i style="left:' + rnd(0, W) + 'px;width:' + rnd(6, 9) + 'px;height:' + rnd(10, 15) + 'px;background:' + COL[i % 6] + ';animation-delay:' + rnd(0, 1) + 's;animation-duration:' + rnd(2.6, 3.8) + 's;--sway:' + rnd(-80, 80) + 'px;--rot:' + rnd(360, 1080) + 'deg"></i>');
+        } else if (kind === 'love') {
+            html.push('<b class="big-heart"></b>'); dur = 3200;
+        } else if (kind === 'fireworks') {
+            html.push('<s class="shade"></s>');
+            for (var k = 0; k < 6; k++) {
+                var cx = rnd(W * .15, W * .85), cy = rnd(H * .15, H * .55), dl = .3 + k * .55, c = COL[k % 6];
+                for (i = 0; i < 26; i++) { var ang = i / 26 * Math.PI * 2, rr = rnd(70, 120);
+                    html.push('<i style="left:' + cx + 'px;top:' + cy + 'px;background:' + c + ';box-shadow:0 0 8px ' + c + ';--x:' + (Math.cos(ang) * rr) + 'px;--y:' + (Math.sin(ang) * rr) + 'px;animation-delay:' + dl + 's"></i>'); }
+            }
+            dur = 5000;
+        } else if (kind === 'celebration') {
+            for (i = 0; i < 70; i++) html.push('<i style="right:' + rnd(-10, 40) + 'px;top:' + rnd(-10, 40) + 'px;width:' + rnd(3, 7) + 'px;height:' + rnd(3, 7) + 'px;--x:' + (-rnd(W * .3, W * 1.1)) + 'px;--y:' + rnd(H * .2, H * .9) + 'px;animation-delay:' + rnd(0, 1.6) + 's;animation-duration:' + rnd(1.8, 2.8) + 's"></i>');
+        } else if (kind === 'lasers') {
+            html.push('<s class="shade"></s>');
+            for (i = 0; i < 8; i++) html.push('<i style="--c:' + COL[i % 6] + ';--a:' + (-80 + i * 22) + 'deg;animation-delay:' + (i * .07) + 's"></i>');
+            dur = 4200;
+        } else if (kind === 'echo') {
+            var t = esc(stripOOC(String((m && m.text) || '')).slice(0, 30));
+            var me = m && m.from === 'me';
+            for (i = 0; i < 26; i++) html.push('<i class="' + (me ? 'me' : '') + '" style="left:' + rnd(-40, W - 60) + 'px;top:' + rnd(0, H - 40) + 'px;--x:' + rnd(-160, 160) + 'px;--y:' + rnd(-200, 200) + 'px;--sc:' + rnd(.5, 1.1) + ';animation-delay:' + rnd(0, 1.2) + 's">' + t + '</i>');
+            dur = 4200;
+        } else if (kind === 'spotlight') {
+            var el = m && document.querySelector('#msgs .bubble[data-id="' + m.id + '"], #msgs [data-id="' + m.id + '"]');
+            var r = el ? el.getBoundingClientRect() : { left: W / 2 - 60, top: H / 2 - 20, width: 120, height: 40 };
+            var cy = Math.min(Math.max(r.top + r.height / 2, 140), H - 170);
+            box.style.setProperty('--sx', (r.left + r.width / 2) + 'px'); box.style.setProperty('--sy', cy + 'px');
+            box.style.setProperty('--sr', (Math.max(r.width, r.height) / 2 + 40) + 'px');
+            html.push('<s class="shade"></s>'); dur = 4200;
+        }
+        box.innerHTML = html.join('');
+        box.style.setProperty('--h', H + 'px'); box.style.setProperty('--w', W + 'px');
+        $('app').appendChild(box);
+        clearTimeout(fxTimer);
+        fxTimer = setTimeout(function () { box.classList.add('out'); setTimeout(function () { box.remove(); }, 500); }, dur);
+    }
+    // 보내기 버튼 꾹 → 효과와 함께 보내기
+    function fxPicker() {
+        if (!input.value.trim()) { toast('먼저 보낼 말을 써 주세요'); return; }
+        var top = document.createElement('div'); top.className = 'fx-pick';
+        top.innerHTML = '<div class="h">말풍선</div><div class="g">' + BUBBLE_FX.map(function (x) { return '<button type="button" data-b="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'
+            + '<div class="h">화면</div><div class="g">' + SCREEN_FX.map(function (x) { return '<button type="button" data-s="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+        top.onclick = function (e) {
+            var b = e.target.closest('button'); if (!b) return;
+            hideAnim($('menu'));
+            send(b.getAttribute('data-b') ? { bfx: b.getAttribute('data-b') } : { fx: b.getAttribute('data-s') });
+        };
+        menu([], top);
+    }
+    var inkOpen = {};
+
     var tapCache = {};
     function tapImg(e) {
         if (tapCache[e]) return tapCache[e];
@@ -283,9 +363,10 @@
         } catch (err) { return ''; }
     }
     function tapHTML(m) {
-        if (!m.react) return '';
-        var src = tapImg(m.react);
-        return '<span class="tap">' + (src ? '<img alt="' + esc(m.react) + '" src="' + src + '">' : esc(m.react)) + '</span>';
+        var e = m.react || m.ai_react;
+        if (!e) return '';
+        var src = tapImg(e);
+        return '<span class="tap' + (m.react ? '' : ' by-ai') + '">' + (src ? '<img alt="' + esc(e) + '" src="' + src + '">' : esc(e)) + '</span>';
     }
     function bubbleHTML(m) {
         var raw = String(m.text || '');
@@ -305,7 +386,7 @@
     function renderChat() {
         $('head-name').textContent = name('ai');
         var vp = viewPrefs(), list = store.chat, imsg = vp.style === 'imessage', rcpt = vp.receipts !== false;
-        var anim = primed;
+        var anim = primed, fxKind = '', fxMsg = null;
         var start = Math.max(0, list.length - shown);
         var out = [];
         if (start > 0) out.push('<button class="more-btn" id="btn-more">이전 대화 더 보기</button>');
@@ -327,7 +408,9 @@
             var lastOfMinute = !next || next.from !== m.from || next.at.slice(0, 16) !== m.at.slice(0, 16);
             var lastOfGroup = !next || next.from !== m.from || dayOf(next.at) !== dayOf(m.at);
             if (running && m.from === 'ai' && i === list.length - 1) lastOfGroup = false;   // 아래에 '입력 중' 말풍선이 붙음
-            var lc = (lastOfGroup ? ' last' : '') + (anim && !known[m.id] ? ' pop' : '') + (m.react ? ' reacted' : '');
+            var lc = (lastOfGroup ? ' last' : '') + (anim && !known[m.id] ? ' pop' + (m.bfx && m.bfx !== 'ink' ? ' bfx-' + m.bfx : '') : '') + (m.react || m.ai_react ? ' reacted' : '')
+                + (m.bfx === 'ink' && !inkOpen[m.id] ? ' ink' : '');
+            if (anim && !known[m.id] && !fxKind) { fxKind = fxOf(m); fxMsg = m; }
             known[m.id] = 1;
             var unread = rcpt && !imsg && m.from === 'me' && m.at > lastAIat ? '<span class="one">1</span>' : '';
             var meta = '<div class="meta">' + unread + (m.fav ? '<span class="fav">♥</span>' : '') + (lastOfMinute ? '<span>' + timeLabel(m.at) + '</span>' : '') + '</div>';
@@ -347,6 +430,7 @@
                 : '<div class="row ai first gap last">' + avatarHTML() + '<div class="ai-col"><div class="nm">' + esc(name('ai')) + '</div><div class="stack"><div class="bubble typing"><i></i><i></i><i></i></div></div></div></div>');
         }
         msgs.innerHTML = out.join('');
+        if (fxKind && vp.fx !== false) setTimeout(function () { playFx(fxKind, fxMsg); }, fxKind === 'spotlight' ? 350 : 0);
         $('head-avatar').setAttribute('data-avatar', '');
         try { updateAsk(); } catch (e) {}
         updateUnread();
@@ -384,6 +468,19 @@
         else lastTap = { id: id, t: now };
     });
     onLongPress(msgs, '[data-id]', function (el) { msgMenu(el.getAttribute('data-id')); });
+    msgs.addEventListener('click', function (e) {     // 투명 잉크: 누르면 보임
+        var row = e.target.closest('.row.ink'); if (!row) return;
+        var d = row.querySelector('[data-id]'); if (d) inkOpen[d.getAttribute('data-id')] = 1;
+        row.classList.remove('ink'); e.stopPropagation();
+    }, true);
+    (function () {      // 보내기 꾹 (키보드가 내려가며 화면이 움직여도 끊기지 않게 따로 처리)
+        var sb = $('btn-send'), t = null, fired = false;
+        sb.addEventListener('pointerdown', function () { fired = false; clearTimeout(t); t = setTimeout(function () { fired = true; if (navigator.vibrate) navigator.vibrate(10); fxPicker(); }, 500); });
+        ['pointerup', 'pointercancel'].forEach(function (ev) { sb.addEventListener(ev, function () { clearTimeout(t); t = null; }); });
+        sb.addEventListener('mousedown', function (e) { e.preventDefault(); });   // PC: 입력칸 포커스 유지
+        sb.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        sb.addEventListener('click', function (e) { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+    })();
 
     function findMsg(id) { for (var i = 0; i < store.chat.length; i++) if (store.chat[i].id === id) return store.chat[i]; return null; }
     var TAPS = ['❤️', '👍', '👎', '😂', '‼️', '❓'];
@@ -491,10 +588,12 @@
         } finally { saving--; delete pendingIds[m.id]; }
     });
 
-    async function send() {
+    async function send(opt) {
         var text = input.value.replace(/\s+$/, '');
         if (!text.trim()) return;
         var m = { id: uid('m'), from: 'me', text: text, at: stamp() };
+        if (opt && opt.fx) m.fx = opt.fx;
+        if (opt && opt.bfx) m.bfx = opt.bfx;
         pendingIds[m.id] = 1;
         store.chat.push(m); failed = false;
         input.value = ''; autoGrow(input, 130); syncComposer(); markSeen();
@@ -709,6 +808,27 @@
     $('letter-list').addEventListener('click', function (e) { var b = e.target.closest('[data-day]'); if (b) openLetter(b.getAttribute('data-day')); });
     onLongPress($('letter-list'), '[data-day]', function (el) { letterMenu(el.getAttribute('data-day')); });
     onLongPress($('letter-scroll'), '.paper', function () { letterMenu(openDay); });
+    onLongPress($('letter-scroll'), '.reply', function (el) {
+        var day = openDay, rid = el.getAttribute('data-rid'), lt = store.letters[day]; if (!lt) return;
+        var r = (lt.replies || []).filter(function (x) { return x.id === rid; })[0]; if (!r) return;
+        function save(fn, msg) {
+            fn(r, lt); renderThread();
+            Core.modifyJSON(CHAT, fallback(), function (d) { var L = d.letters && d.letters[day]; if (!L) return; var x = (L.replies || []).filter(function (y) { return y.id === rid; })[0]; if (x) fn(x, L); }, msg)
+                .then(setStore).catch(function (e) { toast(errMsg(e)); });
+        }
+        menu([
+            { label: '수정', fn: async function () {
+                var v = await modal({ title: '답글 수정', input: true, value: r.text || '', ok: '저장' });
+                if (v === null || v === r.text) return;
+                save(function (x) { x.text = v; }, '답글 수정');
+            } },
+            { label: '복사', fn: function () { copy(r.text || ''); } },
+            { label: '삭제', danger: true, fn: async function () {
+                if (!(await confirmBox('이 답글을 지울까요?', '삭제'))) return;
+                save(function (x, L) { L.replies = (L.replies || []).filter(function (y) { return y.id !== rid; }); }, '답글 삭제');
+            } }
+        ]);
+    });
 
     function letterMenu(day) {
         var lt = store.letters[day]; if (!lt) return;
@@ -716,6 +836,12 @@
             { label: '다시 쓰기', fn: async function () {
                 if (!(await confirmBox('이 편지를 다시 쓸까요? 지금 편지는 바뀌어요.', '다시 쓰기'))) return;
                 makeLetter(day, true);
+            } },
+            { label: '수정', fn: async function () {
+                var v = await modal({ title: '편지 수정', input: true, value: lt.body || '', ok: '저장' });
+                if (v === null || v === lt.body) return;
+                lt.body = v; if (openDay === day) openLetter(day); else renderLetters();
+                try { setStore(await Core.modifyJSON(CHAT, fallback(), function (d) { if (d.letters && d.letters[day]) d.letters[day].body = v; }, '편지 수정')); } catch (e) { toast(errMsg(e)); }
             } },
             { label: '복사', fn: function () { copy(lt.body || ''); } },
             { label: '삭제', danger: true, fn: async function () {
@@ -744,12 +870,12 @@
         openDay = day;
         showPage('letter-view'); $('tabs').hidden = false;
         $('letter-date').textContent = '';
-        var dp = day.split('-'), an = name('ai');
+        var dp = day.split('-'), an = String(name('ai')).replace(/[^\p{L}\p{N}\s]/gu, '').trim() || name('ai');
         var lines = String(lt.body || '').replace(/\r/g, '').trim().split('\n');
         var to = esc(name('me')) + '에게', from = esc(an) + ((an.slice(-1).charCodeAt(0) - 0xAC00) % 28 > 0 ? '이가' : '가');
-        var sign = String(profVal('letter_sign') || '').trim();
+        var sign = String(profVal('letter_sign') || PROFILE_DEF.letter_sign || '').trim();
         if (lines.length > 1 && lines[0].trim().length <= 20 && /(에게|께|에게로|아|야)[\s,.!~♡♥]*$/.test(lines[0].trim())) to = esc(lines.shift().trim());
-        if (lines.length > 1 && lines[lines.length - 1].trim().length <= 16 && /^[—\-–~]|(가|이가|로부터|씀|보냄)[\s.!~♡♥]*$/.test(lines[lines.length - 1].trim())) from = esc(lines.pop().trim().replace(/^[—\-–~]\s*/, ''));
+        if (lines.length > 1 && lines[lines.length - 1].trim().length <= 16 && /^[—\-–~]|(가|이가|로부터|씀|보냄)[\s.!~♡♥]*$/.test(lines[lines.length - 1].trim())) lines.pop();   // 편지 끝 서명은 떼고, 서명 설정(없으면 '이름+가')으로
         if (sign) from = esc(sign);
         $('letter-body').innerHTML = '<div class="lt-date">' + dp[0] + '. ' + Number(dp[1]) + '. ' + Number(dp[2]) + '.</div>'
             + '<div class="lt-to">' + to + '</div>'
@@ -762,7 +888,7 @@
         var lt = store.letters[openDay]; if (!lt) return;
         var reps = lt.replies || [];
         $('letter-thread').innerHTML = reps.map(function (r) {
-            return '<div class="reply ' + (r.from === 'me' ? 'me' : 'ai') + '"><div class="who-s">' + esc(name(r.from)) + '</div><div class="rt">' + linkify(r.text) + '</div></div>';
+            return '<div class="reply ' + (r.from === 'me' ? 'me' : 'ai') + '" data-rid="' + esc(r.id || '') + '"><div class="who-s">' + esc(name(r.from)) + '</div><div class="rt">' + linkify(r.text) + '</div></div>';
         }).join('');
         var aiN = reps.filter(function (r) { return r.from === 'ai'; }).length;
         var limit = num(cfg.max_letter_replies, 5);
@@ -818,7 +944,9 @@
         pf_met_label: '우리가 만난 지',
         pf_msg_label: '주고받은 메시지',
         pf_letter_label: '받은 편지',
-        letter_sign: '네 별'
+        letter_sign: '네 별',
+        user_birthday: '',
+        ai_birthday: ''
     };
     function profVal(k) { return (cfg && cfg[k] !== undefined) ? cfg[k] : PROFILE_DEF[k]; }
     function baseCfg() {
@@ -863,6 +991,9 @@
             + '<div class="field"><label>프로필 한 줄</label><div class="desc">프로필 화면에서 이름 아래 작게</div><input type="text" data-k="ai_sub" value="' + esc(f.ai_sub || '') + '"></div>'
             + '<div class="field"><label>프로필 정보</label><div class="desc">한 줄에 하나씩 "이름: 내용"</div><textarea data-k="ai_info">' + esc(f.ai_info || '') + '</textarea></div>'
             + '<div class="field"><label>만난 날</label><div class="desc">예: 2026-06-15 · 프로필에 D+일수로 떠요</div><input type="text" data-k="met_date" value="' + esc(f.met_date || '') + '" placeholder="2026-06-15"></div>'
+            + '<div class="field"><label>생일</label><div class="desc">예: 12-25 · 이날과 만난 지 100일·1주년마다 먼저 연락해요</div>'
+            + '<input type="text" data-k="user_birthday" value="' + esc(f.user_birthday || '') + '" placeholder="내 생일" style="margin-bottom:6px">'
+            + '<input type="text" data-k="ai_birthday" value="' + esc(f.ai_birthday || '') + '" placeholder="' + esc(name('ai')) + ' 생일"></div>'
             + '<div class="field"><label>프로필 숫자 칸 이름</label><div class="desc">비워 두면 그 줄은 안 보여요</div>'
             + '<input type="text" data-k="pf_met_label" value="' + esc(f.pf_met_label || '') + '" placeholder="만난 날 D+" style="margin-bottom:6px">'
             + '<input type="text" data-k="pf_msg_label" value="' + esc(f.pf_msg_label || '') + '" placeholder="메시지 수" style="margin-bottom:6px">'
@@ -903,6 +1034,8 @@
             + [[4, '4초'], [10, '10초'], [20, '20초'], [0, '직접']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + (Number(vw.wait === undefined ? 10 : vw.wait) === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
             + '<div class="field"><div class="lab">읽음 표시</div><div class="desc">아이메시지는 "읽음·전달됨", 카톡은 노란 1</div><div class="seg" data-view="receipts">'
             + [['1', '켜기'], ['0', '끄기']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + ((vw.receipts !== false) === (x[0] === '1') ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
+            + '<div class="field"><div class="lab">효과</div><div class="desc">"생일 축하해"엔 풍선, "축하해"엔 색종이, "사랑해"엔 하트, "새해 복"엔 불꽃놀이, "메리 크리스마스"엔 축하, "퓨퓨"엔 레이저. 보내기 버튼을 꾹 누르면 효과를 골라 보낼 수 있어요</div><div class="seg" data-view="fx">'
+            + [['1', '켜기'], ['0', '끄기']].map(function (x) { return '<button type="button" data-v="' + x[0] + '" class="' + ((vw.fx !== false) === (x[0] === '1') ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
             + '<div class="field"><div class="lab">말풍선 글자 크기</div><div class="stepper"><button type="button" id="fs-down">−</button><span>' + vw.fs + 'px</span><button type="button" id="fs-up">+</button></div></div>'
             + '<div class="field"><div class="lab">프로필 글자 크기</div><div class="stepper"><button type="button" id="pfz-down">−</button><span>' + vw.pfz + '%</span><button type="button" id="pfz-up">+</button></div></div>'
             + '<div class="field"><div class="lab">글자 굵기</div><div class="seg" data-view="fw">' + WEIGHTS.map(function (w) { return '<button type="button" data-v="' + w[0] + '" class="' + (vw.fw === w[0] ? 'on' : '') + '">' + w[1] + '</button>'; }).join('') + '</div>'
@@ -974,6 +1107,7 @@
             else if (vseg.getAttribute('data-view') === 'style') v.style = b.getAttribute('data-v');
             else if (vseg.getAttribute('data-view') === 'receipts') v.receipts = b.getAttribute('data-v') === '1';
             else if (vseg.getAttribute('data-view') === 'stamps') v.stamps = b.getAttribute('data-v') === '1';
+            else if (vseg.getAttribute('data-view') === 'fx') { v.fx = b.getAttribute('data-v') === '1'; if (v.fx) setTimeout(function () { playFx('love'); }, 50); }
             else if (vseg.getAttribute('data-view') === 'wait') v.wait = Number(b.getAttribute('data-v'));
             else v.font = b.getAttribute('data-v');
             saveView(v);

@@ -114,6 +114,46 @@ def clip(s, n):
     return s if len(s) <= n else s[:n] + '…'
 
 
+# ---------------------------------------------------------------- 기념일 (만난 날·생일)
+def _md(v):
+    """'12-25', '1225', '12월 25일', '2000-12-25' → (12, 25)"""
+    n = re.findall(r'\d+', str(v or ''))
+    if len(n) >= 3 and len(n[0]) == 4:
+        n = n[1:]
+    if len(n) == 1 and len(n[0]) in (3, 4):
+        n = [n[0][:-2], n[0][-2:]]
+    try:
+        m, d = int(n[0]), int(n[1])
+        return (m, d) if 1 <= m <= 12 and 1 <= d <= 31 else None
+    except (IndexError, ValueError):
+        return None
+
+
+def occasion(cfg, day):
+    """오늘이 특별한 날이면 설명 한 줄, 아니면 ''"""
+    d = datetime.strptime(day, '%Y-%m-%d').date()
+    out = []
+    u, a = C(cfg, 'user_name'), C(cfg, 'ai_name')
+    if _md(cfg.get('user_birthday')) == (d.month, d.day):
+        out.append(fix_josa(f'오늘은 {u}의 생일'))
+    if _md(cfg.get('ai_birthday')) == (d.month, d.day):
+        out.append(f'오늘은 너({a})의 생일')
+    m = re.match(r'^(\d{4})-(\d{1,2})-(\d{1,2})$', str(cfg.get('met_date') or '').strip())
+    if m:
+        try:
+            met = datetime(int(m[1]), int(m[2]), int(m[3])).date()
+        except ValueError:
+            met = None
+        if met and d > met:
+            lab = str(cfg.get('pf_met_label') or '').strip() or '우리가 만난 지'
+            dp = (d - met).days + 1
+            if dp % 100 == 0:
+                out.append(f'오늘은 {lab} {dp}일 되는 날')
+            if (met.month, met.day) == (d.month, d.day):
+                out.append(f'오늘은 {lab} {d.year - met.year}주년 되는 날')
+    return ', '.join(out)
+
+
 # ---------------------------------------------------------------- 설정 (data/config.json — 설정 화면에서 고침)
 DEFAULTS = {
     'ai_name': 'AI', 'user_name': '나', 'timezone': 'Asia/Seoul',
@@ -317,9 +357,19 @@ def history(store, cfg, n=None, days=None):
 
     def line(r):
         t = f"[{r['at'][5:16].replace('T', ' ')}] {who(cfg, r)}: "
+        tail = ''
+        if r.get('react') and r['from'] == 'ai':
+            tail = f"  ({C(cfg, 'user_name')}이(가) 이 말에 {r['react']} 반응을 남김)"
+        elif r.get('ai_react') and r['from'] == 'me':
+            tail = f"  (네가 이 말에 {r['ai_react']} 반응을 남김)"
+        fx = {'balloon': '풍선', 'confetti': '색종이', 'love': '하트', 'fireworks': '불꽃놀이', 'celebration': '축하', 'lasers': '레이저',
+              'echo': '에코', 'spotlight': '스포트라이트', 'slam': '쾅', 'loud': '크게', 'gentle': '살짝', 'ink': '투명 잉크'}
+        if r.get('fx') or r.get('bfx'):
+            tail += f"  ({fx.get(r.get('fx') or r.get('bfx'), '')} 효과로 보냄)"
+        tail = fix_josa(tail)
         if r.get('img'):
-            return t + f"(사진을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip()
-        return t + r['text']
+            return t + f"(사진을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip() + tail
+        return t + r['text'] + tail
     return '\n'.join(line(r) for r in rows)
 
 
@@ -384,6 +434,20 @@ def new_photos(store, pending):
     return out[-3:]
 
 
+REACTS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
+REACT_RE = re.compile(r'\[\s*반응\s*[:：]\s*([^\]\s]+)\s*\]')
+
+
+def take_react(text):
+    """답 안의 [반응:❤️] 를 떼어 냄 → (이모지 또는 '', 남은 글)"""
+    e = ''
+    m = REACT_RE.search(text or '')
+    if m:
+        v = m.group(1).replace('\ufe0f', '')
+        e = next((r for r in REACTS if r.replace('\ufe0f', '') == v), '') or (m.group(1) if len(m.group(1)) <= 4 else '')
+    return e, REACT_RE.sub('', text or '').strip()
+
+
 def make_chat(store, cfg):
     upto = store.get('answered_upto') or ''
     pending = [r for r in store['view'] if r['from'] == 'me' and r['at'] > upto]
@@ -407,11 +471,19 @@ def make_chat(store, cfg):
               f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
     if imgs:
         prompt += fix_josa(f'\n- {u}이(가) 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.')
+    prompt += fix_josa(f"\n- 대화에 '(… 반응을 남김)'이 있으면 그건 말이 아니라 말풍선에 단 반응이야. 신경 쓰이면 자연스럽게 알아채도 돼."
+                       f"\n- {u}의 방금 메시지에 반응을 달고 싶으면 (가끔만) 맨 첫 줄에 [반응:❤️] 처럼 써. 쓸 수 있는 것: {' '.join(REACTS)}")
+    occ = occasion(cfg, day)
+    if occ:
+        prompt += f'\n- 참고: {occ}. 이미 그 얘기를 나눴다면 되풀이하지 마.'
     text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
                          think_level=think(cfg, 'chat'), images=imgs)
+    react, text = take_react(text)
     at = stamp()
     patch = {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(cfg, text)],
              'answered_upto': max(r['at'] for r in pending)}
+    if react:
+        patch['react'] = {'id': pending[-1]['id'], 'e': react}
     mem = make_memory(store, cfg, extra_chat=patch['chat'])
     if mem:
         patch['memory'] = mem
@@ -427,6 +499,11 @@ def make_nudge(store, cfg, force=False):
     t = now()
     day = t.strftime('%Y-%m-%d')
     sent = len({r['at'] for r in store['chat'] if r.get('nudge') and r['at'][:10] == day})
+    occ = occasion(cfg, day)
+    if occ and t.hour >= 9 and not any(r.get('occasion') == day for r in store['chat']):
+        force = special = True          # 기념일엔 한 번은 꼭 먼저 연락 (한도·간격·확률 무시)
+    else:
+        special = False
     if sent >= limit and not force:
         print('오늘 선톡은 다 보냈어요.')
         return None
@@ -455,11 +532,16 @@ def make_nudge(store, cfg, force=False):
               "- 먼저 연락하는 첫마디야. 지금 시각과 하루 흐름, 최근 대화를 자연스럽게 고려해. "
               "끝난 대화를 억지로 이어 가지 말고, 안부·생각나서·지금 하는 일·약속 같은 계기로.\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.")
+    if special:
+        prompt += f'\n- {occ}. 이걸 계기로 먼저 연락해. 오늘 이미 그 얘기를 했다면 다른 말로.'
+    elif occ:
+        prompt += f'\n- 참고: {occ}.'
     text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
                          think_level=think(cfg, 'chat'))
     at = stamp()
-    return {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model, 'nudge': True}
-                     for b in bubbles(cfg, text)]}
+    extra = {'occasion': day} if special else {}
+    return {'chat': [dict({'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model, 'nudge': True}, **extra)
+                     for b in bubbles(cfg, take_react(text)[1] or text)]}
 
 
 # ---------------------------------------------------------------- 알림 보내기 (웹 푸시)
@@ -508,7 +590,8 @@ def make_letter(store, cfg, day, force):
               f"# 기억\n{memory(store)}\n\n"
               f"# 지난 편지 (같은 말 되풀이하지 않기)\n{''.join(clip(store['letters'][k]['body'], 500) for k in prev) or '(없음)'}\n\n"
               f"# 오늘 주고받은 메시지\n{history(store, cfg, n=40, days=1) or '(없음)'}\n\n"
-              f"# 쓰는 법\n{names(cfg, P(cfg, 'letter', '손편지. 500~900자. 오늘 나눈 이야기를 떠올리며.'))}\n- 편지 본문만 출력.")
+              f"# 쓰는 법\n{names(cfg, P(cfg, 'letter', '손편지. 500~900자. 오늘 나눈 이야기를 떠올리며.'))}\n- 편지 본문만 출력."
+              + (f"\n- 참고: {occasion(cfg, day)}." if occasion(cfg, day) else ''))
     body, model = gemini(models(cfg, 'main'), system_prompt(cfg), prompt, max_tokens=8192,
                          temperature=float(C(cfg, 'temperature')), think_level=think(cfg, 'letter'))
     body = re.sub(r'\*[^*\n]+\*', '', body).strip()
@@ -593,6 +676,11 @@ def apply(store, patch):
     for r in patch.get('chat') or []:
         if r['id'] not in ids:
             store['chat'].append(r)
+    rc = patch.get('react')
+    if rc:
+        for r in store['chat']:
+            if r.get('id') == rc.get('id') and r.get('from') == 'me':
+                r['ai_react'] = rc.get('e')
     if patch.get('answered_upto') and patch['answered_upto'] > (store.get('answered_upto') or ''):
         store['answered_upto'] = patch['answered_upto']
     lt = patch.get('letter')
