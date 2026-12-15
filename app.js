@@ -747,8 +747,10 @@
         var dp = day.split('-'), an = name('ai');
         var lines = String(lt.body || '').replace(/\r/g, '').trim().split('\n');
         var to = esc(name('me')) + '에게', from = esc(an) + ((an.slice(-1).charCodeAt(0) - 0xAC00) % 28 > 0 ? '이가' : '가');
+        var sign = String(profVal('letter_sign') || '').trim();
         if (lines.length > 1 && lines[0].trim().length <= 20 && /(에게|께|에게로|아|야)[\s,.!~♡♥]*$/.test(lines[0].trim())) to = esc(lines.shift().trim());
         if (lines.length > 1 && lines[lines.length - 1].trim().length <= 16 && /^[—\-–~]|(가|이가|로부터|씀|보냄)[\s.!~♡♥]*$/.test(lines[lines.length - 1].trim())) from = esc(lines.pop().trim().replace(/^[—\-–~]\s*/, ''));
+        if (sign) from = esc(sign);
         $('letter-body').innerHTML = '<div class="lt-date">' + dp[0] + '. ' + Number(dp[1]) + '. ' + Number(dp[2]) + '.</div>'
             + '<div class="lt-to">' + to + '</div>'
             + '<div class="lt-text">' + esc(lines.join('\n').trim()) + '</div>'
@@ -815,7 +817,8 @@
         met_date: '',
         pf_met_label: '우리가 만난 지',
         pf_msg_label: '주고받은 메시지',
-        pf_letter_label: '받은 편지'
+        pf_letter_label: '받은 편지',
+        letter_sign: '네 별'
     };
     function profVal(k) { return (cfg && cfg[k] !== undefined) ? cfg[k] : PROFILE_DEF[k]; }
     function baseCfg() {
@@ -864,6 +867,7 @@
             + '<input type="text" data-k="pf_met_label" value="' + esc(f.pf_met_label || '') + '" placeholder="만난 날 D+" style="margin-bottom:6px">'
             + '<input type="text" data-k="pf_msg_label" value="' + esc(f.pf_msg_label || '') + '" placeholder="메시지 수" style="margin-bottom:6px">'
             + '<input type="text" data-k="pf_letter_label" value="' + esc(f.pf_letter_label || '') + '" placeholder="편지 수"></div>'
+            + '<div class="field"><label>편지 서명</label><div class="desc">편지 끝에 붙는 이름 · 비워 두면 AI 이름으로 (예: ' + esc(name('ai')) + '가)</div><input type="text" data-k="letter_sign" value="' + esc(f.letter_sign || '') + '" placeholder="' + esc(name('ai')) + '가"></div>'
             + '<div class="field"><label>시간대</label><div class="desc">기기 시간대와 같아야 해요</div><input type="text" data-k="timezone" value="' + esc(f.timezone || 'Asia/Seoul') + '"></div>'
             + '</div>');
         h.push('<div class="set-title">프롬프트</div><div class="card"><p class="hint" style="margin-top:0">{ai} {user}는 이름으로 바뀌어요</p>'
