@@ -623,3 +623,15 @@ textarea { line-height: 1.5; }
 /* 재현 앱: 윗부분 완전 무채색 (색조·채도 올림 없음) */
 #app.imsg .chat-head { background: rgba(242,242,242,.62) !important; -webkit-backdrop-filter: blur(24px) !important; backdrop-filter: blur(24px) !important; }
 #app.imsg .who .name { background: rgba(255,255,255,.7); }
+
+/* 편지 글자: 말풍선 글자 크기 기준으로 작게 */
+.paper { font-size: calc(var(--fs, 11px) + 1px); line-height: 1.9; padding: 22px 20px 26px; }
+.reply { font-size: var(--fs, 11px); }
+.reply .who-s { font-size: calc(var(--fs, 11px) - 1px); }
+.reply-form textarea { font-size: calc(var(--fs, 11px) + 1px); }
+.letter-item .d { font-size: calc(var(--fs, 11px) + 1px); }
+.letter-item .p { font-size: var(--fs, 11px); }
+.letter-item .n { font-size: calc(var(--fs, 11px) - 1px); }
+#letter-view .plain-head h1 { font-size: calc(var(--fs, 11px) + 3px); }
+#letters .plain-head h1 { font-size: calc(var(--fs, 11px) + 8px); }
+#btn-letter-today { height: calc(var(--fs, 11px) * 3.4); font-size: calc(var(--fs, 11px) + 2px); }
