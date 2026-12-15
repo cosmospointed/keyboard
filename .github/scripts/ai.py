@@ -451,7 +451,8 @@ def take_react(text):
 def make_chat(store, cfg):
     upto = store.get('answered_upto') or ''
     pending = [r for r in store['view'] if r['from'] == 'me' and r['at'] > upto]
-    if not pending:
+    reacts = [r for r in store['view'] if r['from'] == 'ai' and r.get('react') and (r.get('react_at') or '') > upto]
+    if not pending and not reacts:
         print('답할 메시지가 없어요.')
         return None
     t = now()
@@ -462,7 +463,14 @@ def make_chat(store, cfg):
         return None
     imgs = new_photos(store, {r['id'] for r in pending})
     u = C(cfg, 'user_name')
-    prompt = (fix_josa(f"지금은 {date_label(day)} {t.strftime('%H:%M')}. {u}이(가) 메시지를 보냈어. 이어서 답장해.\n\n") +
+    if pending:
+        head = f"{u}이(가) 메시지를 보냈어. 이어서 답장해."
+    else:
+        rr = reacts[-1]
+        head = (f"{u}이(가) 방금 네 말 \"{clip(rr.get('text') or '사진', 60)}\"에 {rr['react']} 반응을 남겼어 (말은 안 보냈어). "
+                f"반응을 보고 자연스러우면 짧게 한마디 해 — 알아챘다는 티, 장난, 되묻기, 설렘 등 상황과 반응 종류에 맞게. "
+                f"굳이 할 말이 없으면 '(패스)'라고만 써.")
+    prompt = (fix_josa(f"지금은 {date_label(day)} {t.strftime('%H:%M')}. {head}\n\n") +
               f"# 기억 (지금까지 알게 된 것)\n{memory(store)}\n\n"
               f"# 최근 편지\n{clip((store['letters'].get(max(store['letters'] or [''])) or {}).get('body'), 400) or '(없음)'}\n\n"
               f"# 대화 (마지막이 방금 온 메시지)\n{history(store, cfg)}\n\n"
@@ -472,16 +480,24 @@ def make_chat(store, cfg):
     if imgs:
         prompt += fix_josa(f'\n- {u}이(가) 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.')
     prompt += fix_josa(f"\n- 대화에 '(… 반응을 남김)'이 있으면 그건 말이 아니라 말풍선에 단 반응이야. 신경 쓰이면 자연스럽게 알아채도 돼."
-                       f"\n- {u}의 방금 메시지에 반응을 달고 싶으면 (가끔만) 맨 첫 줄에 [반응:❤️] 처럼 써. 쓸 수 있는 것: {' '.join(REACTS)}")
+                       + (f"\n- {u}의 방금 메시지에 반응을 달고 싶으면 (네 번에 한 번쯤만) 맨 첫 줄에 [반응:😂] 처럼 써. "
+                          f"쓸 수 있는 것: ❤️ 좋아·설렘 / 👍 알겠어·동의 / 👎 싫어·별로 / 😂 웃김 / ‼️ 놀람·강조 / ❓ 의아함. "
+                          f"하트만 쓰지 말고 말의 내용과 기분에 맞는 걸 골라." if pending else ''))
     occ = occasion(cfg, day)
     if occ:
         prompt += f'\n- 참고: {occ}. 이미 그 얘기를 나눴다면 되풀이하지 마.'
     text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
                          think_level=think(cfg, 'chat'), images=imgs)
     react, text = take_react(text)
+    if not pending:
+        react = ''
     at = stamp()
-    patch = {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(cfg, text)],
-             'answered_upto': max(r['at'] for r in pending)}
+    skip = not pending and (not text.strip() or re.fullmatch(r'[\s(（]*패스[\s)）.]*', text.strip()))
+    patch = {'chat': [] if skip else [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(cfg, text)],
+             'answered_upto': max([r['at'] for r in pending] + [r.get('react_at') or '' for r in reacts])}
+    if skip:
+        print('반응에는 따로 답하지 않았어요.')
+        return patch
     if react:
         patch['react'] = {'id': pending[-1]['id'], 'e': react}
     mem = make_memory(store, cfg, extra_chat=patch['chat'])

@@ -492,9 +492,12 @@
     function setReact(id, e) {
         var m = findMsg(id); if (!m) return;
         var v = m.react === e ? '' : e;
+        var at = v && m.from === 'ai' ? stamp() : '';
         if (v) m.react = v; else delete m.react;
+        if (at) m.react_at = at; else delete m.react_at;
         renderChat();
-        patchMsg(id, function (x) { if (v) x.react = v; else delete x.react; }, '반응');
+        patchMsg(id, function (x) { if (v) x.react = v; else delete x.react; if (at) x.react_at = at; else delete x.react_at; }, '반응')
+            .then(function () { if (at) schedule(); });      // 캐릭터 말에 반응하면 가끔 그 반응에 한마디
     }
     function msgMenu(id) {
         var m = findMsg(id); if (!m) return;
@@ -621,6 +624,7 @@
     function updateAsk() {
         var lastAI = '', lastMe = '';
         store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > lastAI) lastAI = m.at; if (m.from === 'me' && m.at > lastMe) lastMe = m.at; });
+        store.chat.forEach(function (m) { if (m.react_at && m.react_at > (store.answered_upto || '') && m.react_at > lastMe) lastMe = m.react_at; });
         $('askbar').hidden = !(waitSec() === 0 && lastMe > lastAI && !running);
     }
     $('btn-ask').addEventListener('click', function () { $('askbar').hidden = true; trigger(); });
