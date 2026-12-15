@@ -444,7 +444,9 @@ def take_react(text):
     m = REACT_RE.search(text or '')
     if m:
         v = m.group(1).replace('\ufe0f', '')
-        e = next((r for r in REACTS if r.replace('\ufe0f', '') == v), '') or (m.group(1) if len(m.group(1)) <= 4 else '')
+        g = m.group(1).strip()
+        e = next((r for r in REACTS if r.replace('\ufe0f', '') == v), '') or \
+            (g if len(g) <= 8 and not re.search(r'[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]', g) else '')
     return e, REACT_RE.sub('', text or '').strip()
 
 
@@ -481,8 +483,9 @@ def make_chat(store, cfg):
         prompt += fix_josa(f'\n- {u}이(가) 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.')
     prompt += fix_josa(f"\n- 대화에 '(… 반응을 남김)'이 있으면 그건 말이 아니라 말풍선에 단 반응이야. 신경 쓰이면 자연스럽게 알아채도 돼."
                        + (f"\n- {u}의 방금 메시지에 반응을 달고 싶으면 (네 번에 한 번쯤만) 맨 첫 줄에 [반응:😂] 처럼 써. "
-                          f"쓸 수 있는 것: ❤️ 좋아·설렘 / 👍 알겠어·동의 / 👎 싫어·별로 / 😂 웃김 / ‼️ 놀람·강조 / ❓ 의아함. "
-                          f"하트만 쓰지 말고 말의 내용과 기분에 맞는 걸 골라." if pending else ''))
+                          f"기본은 ❤️ 좋아·설렘 / 👍 알겠어·동의 / 👎 싫어·별로 / 😂 웃김 / ‼️ 놀람·강조 / ❓ 의아함이고, "
+                          f"더 어울리면 다른 이모지 하나도 돼 (🥺 😭 🔥 😳 🙄 🫠 💀 👀 🥰 😤 등). "
+                          f"하트만 쓰지 말고 말의 내용과 네 기분·성격에 맞는 걸 골라." if pending else ''))
     occ = occasion(cfg, day)
     if occ:
         prompt += f'\n- 참고: {occ}. 이미 그 얘기를 나눴다면 되풀이하지 마.'
