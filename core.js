@@ -30,7 +30,15 @@
         } catch (e) { return ''; }
     }
     var token = function (v) { return ls('gh_token', v); };
-    var keyText = function (v) { return ls('vault_key', v); };
+    // 열쇠는 앱(저장소)마다 따로. 같은 주소 아래 여러 앱을 둘 때 서로 덮어쓰지 않게.
+    var NS = String(REPO || '').toLowerCase();
+    var keyText = function (v) {
+        var k = 'vault_key:' + NS;
+        if (v !== undefined) return ls(k, v);
+        var x = ls(k);
+        if (!x && ls('vault_key')) { x = ls('vault_key'); ls(k, x); }   // 예전 방식에서 옮겨 오기 (틀리면 붙여넣기 화면이 뜸)
+        return x;
+    };
 
     // ---------------------------------------------------------------- base64
     function b64(u8) {

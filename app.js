@@ -157,9 +157,16 @@
     };
     var WEIGHTS = [[300, '얇게'], [400, '보통'], [500, '중간'], [600, '굵게']];
     var VIEW_DEF = { fs: 11, fw: 400, font: 'pretendard', style: 'kakao', meBg: '#0b84fe', meFg: '#ffffff', pfz: 85, receipts: true, stamps: true };
-    function viewPrefs() { try { return Object.assign({}, VIEW_DEF, JSON.parse(localStorage.getItem('clip_view') || '{}')); } catch (e) { return Object.assign({}, VIEW_DEF); } }
+    var NSK = String(Core.repo().split('/')[1] || '').toLowerCase();   // 앱마다 따로 저장
+    function viewPrefs() {
+        try {
+            var raw = localStorage.getItem('clip_view:' + NSK);
+            if (raw === null) { raw = localStorage.getItem('clip_view') || '{}'; localStorage.setItem('clip_view:' + NSK, raw); }
+            return Object.assign({}, VIEW_DEF, JSON.parse(raw));
+        } catch (e) { return Object.assign({}, VIEW_DEF); }
+    }
     function hexOK(v) { return /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(String(v || '').trim()); }
-    function saveView(v) { try { localStorage.setItem('clip_view', JSON.stringify(v)); } catch (e) {} applyView(); }
+    function saveView(v) { try { localStorage.setItem('clip_view:' + NSK, JSON.stringify(v)); } catch (e) {} applyView(); }
     function applyView() {
         var v = viewPrefs(), f = FONTS[v.font] || FONTS.pretendard, app = $('app');
         app.style.setProperty('--fs', v.fs + 'px');
@@ -590,17 +597,17 @@
     $('btn-profile').addEventListener('click', function () { openProfile(); });
 
     // ---------------------------------------------------------------- 밀린 수 (마지막으로 확인한 뒤 온 시우 메시지)
-    function seenAt() { try { return localStorage.getItem('clip_seen') || ''; } catch (e) { return ''; } }
+    function seenAt() { try { return localStorage.getItem('clip_seen:' + NSK) || ''; } catch (e) { return ''; } }
     function markSeen() {
         var last = ''; store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > last) last = m.at; });
-        try { localStorage.setItem('clip_seen', last || stamp()); } catch (e) {}
+        try { localStorage.setItem('clip_seen:' + NSK, last || stamp()); } catch (e) {}
         updateUnread();
     }
     function updateUnread() {
         var s = seenAt();
         if (!s) {
             var last = ''; store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > last) last = m.at; });
-            s = last || stamp(); try { localStorage.setItem('clip_seen', s); } catch (e) {}
+            s = last || stamp(); try { localStorage.setItem('clip_seen:' + NSK, s); } catch (e) {}
         }
         var n = store.chat.filter(function (m) { return m.from === 'ai' && m.at > s; }).length;
         $('unread').textContent = n > 999 ? '999+' : String(n); $('unread').hidden = n === 0;

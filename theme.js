@@ -5,20 +5,22 @@
    ========================================================================== */
 (function (g) {
     'use strict';
-    var DB = 'clip-theme', STORE = 'theme', KEY = 'current';
+    var STORE = 'theme', KEY = 'current';
+    var NS = (g.Core && Core.repo) ? String(Core.repo().split('/')[1] || '').toLowerCase() : '';
+    var DB = 'clip-theme:' + NS, OLD_DB = 'clip-theme';   // 앱마다 따로
     var urls = [];
 
     // ---------------------------------------------------------------- IndexedDB
-    function idb() {
+    function idb(name) {
         return new Promise(function (res, rej) {
-            var r = indexedDB.open(DB, 1);
+            var r = indexedDB.open(name || DB, 1);
             r.onupgradeneeded = function () { r.result.createObjectStore(STORE); };
             r.onsuccess = function () { res(r.result); };
             r.onerror = function () { rej(r.error); };
         });
     }
-    async function dbGet() {
-        var db = await idb();
+    async function dbGet(name) {
+        var db = await idb(name);
         return new Promise(function (res, rej) {
             var q = db.transaction(STORE).objectStore(STORE).get(KEY);
             q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { rej(q.error); };
@@ -203,7 +205,16 @@
     }
 
     g.Theme = {
-        load: async function () { try { var t = await dbGet(); await apply(t); return t; } catch (e) { return null; } },
+        load: async function () {
+            try {
+                var t = await dbGet();
+                if (!t && !localStorage.getItem('clip_theme_moved:' + NS)) {      // 예전에 넣은 테마 한 번만 옮겨 오기
+                    localStorage.setItem('clip_theme_moved:' + NS, '1');
+                    t = await dbGet(OLD_DB); if (t) await dbPut(t);
+                }
+                await apply(t); return t;
+            } catch (e) { return null; }
+        },
         install: async function (file) { var t = await fromFile(file); await dbPut(t); await apply(t); return t; },
         reset: async function () { await dbPut(null); await apply(null); },
         current: function () { return current; }
