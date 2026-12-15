@@ -742,3 +742,9 @@ textarea { line-height: 1.5; }
 /* 재현 앱: 윗부분 완전 무채색 (색조·채도 올림 없음) */
 #app.imsg .chat-head { background: rgba(242,242,242,.62) !important; -webkit-backdrop-filter: blur(24px) !important; backdrop-filter: blur(24px) !important; }
 #app.imsg .who .name { background: rgba(255,255,255,.7); }
+
+/* 말풍선 길이 한계: 진짜 아이메시지처럼 화면의 약 2/3 (두 스타일 모두) */
+#app .row .bubble { max-width: min(68vw, 326px); }
+/* 편지 줄 간격 조금 좁게 */
+#app #letter-view .lt-text { line-height: 1.85; }
+#app #letter-view .reply { line-height: 1.7; }
