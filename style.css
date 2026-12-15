@@ -748,3 +748,11 @@ textarea { line-height: 1.5; }
 /* 편지 줄 간격 조금 좁게 */
 #app #letter-view .lt-text { line-height: 1.85; }
 #app #letter-view .reply { line-height: 1.7; }
+
+/* 아이메시지 머리: 유리는 뒤판(::before)에만 — 프사·이름·뒤로 버튼은 흐려지거나 잘리지 않게, 비침은 더 잘 보이게 */
+#app.imsg .chat-head { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; -webkit-mask-image: none; mask-image: none; isolation: isolate; }
+#app.imsg .chat-head::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: rgba(242,242,242,.42); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent);
+}
