@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 <div id="app">
@@ -69,6 +69,7 @@
     </header>
     <div class="msgs" id="msgs"></div>
     <div class="askbar" id="askbar" hidden><button type="button" id="btn-ask">답장 받기</button></div>
+    <div class="selbar" id="selbar" hidden><button type="button" id="sel-cancel">취소</button><span id="sel-count">메시지 선택</span><button type="button" id="sel-del" class="danger">삭제</button></div>
     <form class="composer" id="composer">
       <button type="button" class="plus" id="btn-photo" aria-label="사진"><span class="plus-ic"></span></button>
       <input type="file" id="photo-input" accept="image/*" hidden>
@@ -183,8 +184,8 @@
   <div class="viewer" id="viewer" hidden><img id="viewer-img" alt=""></div>
   <div class="toast" id="toast" hidden></div>
 </div>
-<script src="core.js?v=36"></script>
-<script src="theme.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="core.js?v=37"></script>
+<script src="theme.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

@@ -756,3 +756,33 @@ textarea { line-height: 1.5; }
     background: rgba(242,242,242,.42); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
     -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent);
 }
+
+/* 메뉴·알림 글자: 말풍선 글자와 같은 크기, 버튼은 작게 */
+.menu { min-width: calc(var(--fs, 11px) * 15); padding: 5px; border-radius: 16px; }
+.menu button { padding: calc(var(--fs, 11px) * .8) 13px; border-radius: 11px; }
+.toast { font-size: var(--fs, 11px); padding: .8em 1.3em; }
+/* + 버튼 메뉴: 버튼 바로 위에 작게 */
+.menu-back.anchored { align-items: flex-end; justify-content: flex-start; padding-top: 0; padding-right: 0; background: rgba(0,0,0,.1); }
+.menu-back.anchored .menu { min-width: 0; box-shadow: 0 6px 24px rgba(0,0,0,.14); }
+.menu-back.anchored .menu button { white-space: nowrap; padding-right: 22px; }
+
+/* 여러 개 골라 지우기 */
+.selbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
+    padding: 10px 18px calc(10px + var(--safe-b, 0px)); font-size: var(--fs, 11px); background: rgba(249,249,249,.94); border-top: 0; }
+.selbar button { background: none; border: 0; padding: .5em .2em; font-size: var(--fs, 11px); color: var(--me-bg, #0b84fe); }
+.selbar #sel-del { color: #e5484d; }
+.selbar #sel-del:disabled { color: #c7c7cc; }
+.selbar span { color: #1c1c1e; }
+#app.selecting .composer, #app.selecting .askbar { display: none !important; }
+#app.selecting .msgs .row { position: relative; padding-left: calc(var(--fs, 11px) * 2.6 + 6px) !important; transition: padding .2s ease; cursor: pointer; }
+#app.selecting .msgs .row:not(:has(.typing))::after {
+    content: ""; position: absolute; left: 12px; top: 50%; width: calc(var(--fs, 11px) * 1.55); height: calc(var(--fs, 11px) * 1.55);
+    transform: translateY(-50%); border-radius: 50%; box-sizing: border-box; border: 1.5px solid #c7c7cc; background: #fff;
+}
+#app.selecting .msgs .row.sel::after { border-color: var(--me-bg, #0b84fe); background: var(--me-bg, #0b84fe); }
+#app.selecting .msgs .row.sel::before {
+    content: ""; position: absolute; z-index: 1; left: calc(12px + var(--fs, 11px) * .52); top: 50%;
+    width: calc(var(--fs, 11px) * .4); height: calc(var(--fs, 11px) * .72); margin-top: calc(var(--fs, 11px) * -.46);
+    border: solid var(--me-fg, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#app.selecting .msgs .row .bubble { pointer-events: none; }

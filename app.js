@@ -112,9 +112,13 @@
     }
     function confirmBox(text, ok) { return modal({ text: text, ok: ok || '확인', danger: /삭제|지우/.test(ok || '') }); }
 
-    function menu(items, top) {      // [{ label, fn, danger }], top: 맨 위에 넣을 요소
+    function menu(items, top, anchor) {      // [{ label, fn, danger }], top: 맨 위에 넣을 요소, anchor: 이 버튼 위에 작게
         var box = $('menu-box');
         box.innerHTML = '';
+        var mb = $('menu');
+        mb.classList.toggle('anchored', !!anchor);
+        if (anchor) { var ar = anchor.getBoundingClientRect(), hr = $('app').getBoundingClientRect(); mb.style.paddingBottom = (hr.bottom - ar.top + 8) + 'px'; mb.style.paddingLeft = Math.max(8, ar.left - hr.left) + 'px'; }
+        else { mb.style.paddingBottom = ''; mb.style.paddingLeft = ''; }
         if (top) box.appendChild(top);
         items.forEach(function (it) {
             var b = document.createElement('button'); b.textContent = it.label; if (it.danger) b.className = 'danger';
@@ -409,7 +413,7 @@
             var lastOfGroup = !next || next.from !== m.from || dayOf(next.at) !== dayOf(m.at);
             if (running && m.from === 'ai' && i === list.length - 1) lastOfGroup = false;   // 아래에 '입력 중' 말풍선이 붙음
             var lc = (lastOfGroup ? ' last' : '') + (anim && !known[m.id] ? ' pop' + (m.bfx && m.bfx !== 'ink' ? ' bfx-' + m.bfx : '') : '') + (m.react || m.ai_react ? ' reacted' : '')
-                + (m.bfx === 'ink' && !inkOpen[m.id] ? ' ink' : '');
+                + (m.bfx === 'ink' && !inkOpen[m.id] ? ' ink' : '') + (selecting && selIds[m.id] ? ' sel' : '');
             if (anim && !known[m.id] && !fxKind) { fxKind = fxOf(m); fxMsg = m; }
             known[m.id] = 1;
             var unread = rcpt && !imsg && m.from === 'me' && m.at > lastAIat ? '<span class="one">1</span>' : '';
@@ -467,7 +471,16 @@
         if (lastTap.id === id && now - lastTap.t < 400) { lastTap.id = ''; editMsg(id); }
         else lastTap = { id: id, t: now };
     });
-    onLongPress(msgs, '[data-id]', function (el) { msgMenu(el.getAttribute('data-id')); });
+    onLongPress(msgs, '[data-id]', function (el) { if (!selecting) msgMenu(el.getAttribute('data-id')); });
+    msgs.addEventListener('click', function (e) {     // 선택 모드: 말풍선 줄을 누르면 고르기
+        if (!selecting) return;
+        var row = e.target.closest('.row'); if (!row) return;
+        var d = row.querySelector('[data-id]'); if (!d) return;
+        e.preventDefault(); e.stopPropagation();
+        var id = d.getAttribute('data-id');
+        if (selIds[id]) delete selIds[id]; else selIds[id] = 1;
+        row.classList.toggle('sel', !!selIds[id]); updateSel();
+    }, true);
     msgs.addEventListener('click', function (e) {     // 투명 잉크: 누르면 보임
         var row = e.target.closest('.row.ink'); if (!row) return;
         var d = row.querySelector('[data-id]'); if (d) inkOpen[d.getAttribute('data-id')] = 1;
@@ -518,6 +531,7 @@
             { label: m.fav ? '♡ 하트 빼기' : '♥ 하트', fn: function () { toggleFav(id); } },
             { label: '수정', fn: function () { editMsg(id); } },
             { label: '복사', fn: function () { copy(m.from === 'me' ? (stripOOC(m.text) || m.text) : m.text); } },
+            { label: '선택', fn: function () { startSelect(id); } },
             { label: '삭제', danger: true, fn: function () { deleteMsg(id); } }
         ], bar);
     }
@@ -541,6 +555,35 @@
         m.text = v; renderChat();
         patchMsg(id, function (x) { x.text = v; }, '수정');
     }
+    // ---------------------------------------------------------------- 여러 개 골라 지우기 (아이메시지처럼)
+    var selecting = false, selIds = {};
+    function startSelect(id) {
+        selecting = true; selIds = {}; if (id) selIds[id] = 1;
+        $('app').classList.add('selecting'); $('selbar').hidden = false;
+        renderChat(); updateSel();
+    }
+    function endSelect() {
+        selecting = false; selIds = {};
+        $('app').classList.remove('selecting'); $('selbar').hidden = true;
+        renderChat(); updateAsk();
+    }
+    function updateSel() {
+        var n = Object.keys(selIds).length;
+        $('sel-count').textContent = n ? n + '개 선택됨' : '메시지 선택';
+        $('sel-del').disabled = !n;
+    }
+    $('sel-cancel').addEventListener('click', endSelect);
+    $('sel-del').addEventListener('click', async function () {
+        var ids = Object.assign({}, selIds), n = Object.keys(ids).length; if (!n) return;
+        if (!(await confirmBox(n + '개의 메시지를 지울까요?', '삭제'))) return;
+        store.chat = store.chat.filter(function (x) { return !ids[x.id]; });
+        endSelect();
+        try {
+            setStore(await Core.modifyJSON(CHAT, fallback(), function (data) { data.chat = (data.chat || []).filter(function (x) { return !ids[x.id]; }); }, n + '개 삭제'));
+            renderChat();
+        } catch (e) { toast(errMsg(e)); }
+    });
+
     async function deleteMsg(id) {
         if (!(await confirmBox('이 말풍선을 지울까요?', '삭제'))) return;
         store.chat = store.chat.filter(function (x) { return x.id !== id; }); renderChat();
@@ -575,7 +618,7 @@
         menu([
             { label: '사진 보내기', fn: function () { $('photo-input').click(); } },
             { label: '상황 넘기기', fn: sceneMenu }
-        ]);
+        ], null, $('btn-photo'));
     });
     // 상황 넘기기: 채팅방엔 아무것도 안 뜨고, 캐릭터만 앞 장면이 끝났다는 걸 앎
     var SCENES = [
@@ -590,7 +633,7 @@
                     var v = await modal({ title: '상황 넘기기', input: true, value: '', ok: '넘기기', placeholder: '예: 공연 끝나고 집에 들어온 뒤야' });
                     if (v && v.trim()) addScene(v.trim());
                 } }
-            ]));
+            ]), null, $('btn-photo'));
         }, 260);
     }
     async function addScene(text) {
