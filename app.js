@@ -94,7 +94,7 @@
                 + '<div class="btns"><button class="btn" data-a="no">' + esc(opts.cancel || '취소') + '</button>'
                 + '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-a="ok">' + esc(opts.ok || '확인') + '</button></div>';
             var inp = $('modal-input');
-            if (inp) { inp.value = opts.value || ''; setTimeout(function () { autoGrow(inp, window.innerHeight * .5); inp.focus(); }, 30); inp.oninput = function () { autoGrow(inp, window.innerHeight * .5); }; }
+            if (inp) { inp.placeholder = opts.placeholder || ''; inp.value = opts.value || ''; setTimeout(function () { autoGrow(inp, window.innerHeight * .5); inp.focus(); }, 30); inp.oninput = function () { autoGrow(inp, window.innerHeight * .5); }; }
             $('modal').hidden = false;
             var close = function (v) { hideAnim($('modal')); box.onclick = null; $('modal').onclick = null; resolve(v); };
             box.onclick = function (e) {
@@ -571,7 +571,38 @@
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && isPC()) { e.preventDefault(); send(); }
     });
     $('composer').addEventListener('submit', function (e) { e.preventDefault(); send(); input.focus(); });
-    $('btn-photo').addEventListener('click', function () { $('photo-input').click(); });
+    $('btn-photo').addEventListener('click', function () {
+        menu([
+            { label: '사진 보내기', fn: function () { $('photo-input').click(); } },
+            { label: '상황 넘기기', fn: sceneMenu }
+        ]);
+    });
+    // 상황 넘기기: 채팅방엔 아무것도 안 뜨고, 캐릭터만 앞 장면이 끝났다는 걸 앎
+    var SCENES = [
+        ['조금 뒤로 (1시간쯤 뒤)', '1시간쯤 지났어. 앞 상황은 자연스럽게 정리됐어.'],
+        ['다음 날 아침으로', '다음 날 아침이 됐어. 지난밤 상황은 끝났어.'],
+        ['방금 장면은 없던 걸로', '방금 상황(직접 만나거나 집 앞에 오거나 재촉하던 장면 등)은 없던 걸로 해. 지금도 각자 있는 곳에서 메신저로 이야기하는 중이야.']
+    ];
+    function sceneMenu() {
+        setTimeout(function () {
+            menu(SCENES.map(function (x) { return { label: x[0], fn: function () { addScene(x[1]); } }; }).concat([
+                { label: '직접 쓰기', fn: async function () {
+                    var v = await modal({ title: '상황 넘기기', input: true, value: '', ok: '넘기기', placeholder: '예: 공연 끝나고 집에 들어온 뒤야' });
+                    if (v && v.trim()) addScene(v.trim());
+                } }
+            ]));
+        }, 260);
+    }
+    async function addScene(text) {
+        var sc = { at: stamp(), text: text };
+        (store.scenes = store.scenes || []).push(sc);
+        toast('상황을 넘겼어요. 다음 답장부터 반영돼요');
+        try {
+            setStore(await Core.modifyJSON(CHAT, fallback(), function (d) {
+                d.scenes = (d.scenes || []).concat([sc]).slice(-50);
+            }, '상황 넘기기'));
+        } catch (e) { toast(errMsg(e)); }
+    }
     $('photo-input').addEventListener('change', async function () {
         var f = this.files && this.files[0]; this.value = '';
         if (!f) return;

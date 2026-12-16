@@ -370,7 +370,14 @@ def history(store, cfg, n=None, days=None):
         if r.get('img'):
             return t + f"(사진을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip() + tail
         return t + r['text'] + tail
-    return '\n'.join(line(r) for r in rows)
+    out = [(r['at'], line(r)) for r in rows]
+    first = rows[0]['at'] if rows else ''
+    for sc in store.get('scenes') or []:      # 상황 넘기기 (채팅방엔 안 보이고 AI 만 앎)
+        if (sc.get('at') or '') >= first and sc.get('text'):
+            out.append((sc['at'], f"[{sc['at'][5:16].replace('T', ' ')}] (장면 전환 — {sc['text']} "
+                                  f"이 줄 앞의 상황은 끝났으니 이어 가거나 다시 꺼내지 마. 실제 시각과 상관없이 이야기는 여기서부터.)"))
+    out.sort(key=lambda x: x[0])
+    return '\n'.join(x[1] for x in out)
 
 
 def memory(store):
