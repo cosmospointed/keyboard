@@ -383,6 +383,12 @@
             var ph = PHOTO_RE.exec(raw.trim());
             if (ph) return '<div class="photo land photo-card" data-id="' + esc(m.id) + '"><span class="cam">📷</span><span>' + esc(ph[1]) + '</span>' + tp + '</div>';
         }
+        if (m.call !== undefined) {      // 통화 기록 (보이스톡처럼)
+            var cs = Number(m.call), lab = cs < 0 ? '취소된 통화' : '음성 통화';
+            var dur = cs < 0 ? '' : (cs >= 3600 ? Math.floor(cs / 3600) + ':' + two(Math.floor(cs / 60) % 60) : Math.floor(cs / 60)) + ':' + two(cs % 60);
+            return '<div class="bubble callrec" data-id="' + esc(m.id) + '"><span class="cr-ic"><i class="mi mi-phone"></i></span><span class="cr-tx"><b>' + lab + '</b>'
+                + (dur ? '<small>' + dur + '</small>' : '') + '</span>' + tp + '</div>';
+        }
         if (m.from === 'me' && !t && hasOOC(raw)) return '<span class="ooc-chip" data-id="' + esc(m.id) + '" data-ooc="1">OOC</span>';
         return '<div class="bubble" data-id="' + esc(m.id) + '">' + linkify(m.from === 'me' ? t : raw) + tp + '</div>';
     }
@@ -697,7 +703,7 @@
     }
     function updateAsk() {
         var lastAI = '', lastMe = '';
-        store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > lastAI) lastAI = m.at; if (m.from === 'me' && m.at > lastMe) lastMe = m.at; });
+        store.chat.forEach(function (m) { if (m.from === 'ai' && m.at > lastAI) lastAI = m.at; if (m.from === 'me' && m.call === undefined && m.at > lastMe) lastMe = m.at; });
         store.chat.forEach(function (m) { if (m.react_at && m.react_at > (store.answered_upto || '') && m.react_at > lastMe) lastMe = m.react_at; });
         $('askbar').hidden = !(waitSec() === 0 && lastMe > lastAI && !running);
     }
@@ -781,9 +787,20 @@
     });
     $('call-end').addEventListener('click', function () {
         clearInterval(callT);
+        var secs = callStart ? Math.floor((Date.now() - callStart) / 1000) : -1;
+        callStart = 0;
         $('call-time').textContent = '통화 종료';
         setTimeout(function () { hideAnim($('call')); }, 700);
+        addCallLog(secs);
     });
+    async function addCallLog(secs) {   // 통화를 끊으면 채팅에 통화 기록이 남음 (답장을 부르지는 않음)
+        var m = { id: uid('m'), from: 'me', text: '', call: secs, at: stamp() };
+        pendingIds[m.id] = 1; store.chat.push(m); renderChat(); scrollBottom();
+        try {
+            await Core.modifyJSON(CHAT, fallback(), function (d) { if (!d.chat.some(function (x) { return x.id === m.id; })) d.chat.push(m); }, '통화 기록');
+        } catch (e) { store.chat = store.chat.filter(function (x) { return x.id !== m.id; }); renderChat(); toast(errMsg(e)); }
+        finally { delete pendingIds[m.id]; }
+    }
     $('btn-back').addEventListener('click', function () { markSeen(); go('letters'); });
     $('btn-profile').addEventListener('click', function () { openProfile(); });
 

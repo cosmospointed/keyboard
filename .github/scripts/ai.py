@@ -336,6 +336,11 @@ def load_store():
     view = []                       # AI 에게 보여 줄 땐 OOC 를 뺀 대화 (지시만 있던 메시지는 없는 걸로)
     for r in s['chat']:
         t = re.sub(r'[ \t]{2,}', ' ', OOC_RE.sub(' ', str(r.get('text') or ''))).strip()
+        if r.get('call') is not None:   # 통화 기록
+            c = int(r.get('call') or 0)
+            t = '(전화를 걸었다가 연결 전에 끊음)' if c < 0 else f'(같이 음성 통화를 했음 — {c // 60}분 {c % 60}초. 통화 내용은 기록에 없어)'
+            view.append(dict(r, text=t, _call=True))
+            continue
         if r.get('from') == 'me' and not t and not r.get('img'):
             continue
         view.append(dict(r, text=t))
@@ -459,7 +464,7 @@ def take_react(text):
 
 def make_chat(store, cfg):
     upto = store.get('answered_upto') or ''
-    pending = [r for r in store['view'] if r['from'] == 'me' and r['at'] > upto]
+    pending = [r for r in store['view'] if r['from'] == 'me' and r['at'] > upto and not r.get('_call')]
     reacts = [r for r in store['view'] if r['from'] == 'ai' and r.get('react') and (r.get('react_at') or '') > upto]
     if not pending and not reacts:
         print('답할 메시지가 없어요.')
@@ -534,7 +539,7 @@ def make_nudge(store, cfg, force=False):
         print('오늘 선톡은 다 보냈어요.')
         return None
     upto = store.get('answered_upto') or ''
-    if any(r['from'] == 'me' and r['at'] > upto for r in store['view']):
+    if any(r['from'] == 'me' and r['at'] > upto and not r.get('_call') for r in store['view']):
         print('답장 기다리는 메시지가 있어서 건너뛰어요.')
         return None
     last = max([r['at'] for r in store['chat']] or [''])
